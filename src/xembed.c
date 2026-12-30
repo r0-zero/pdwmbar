@@ -24,9 +24,19 @@
 #define GAP 6
 #define PAD 5 /* room at both ends of the icon row */
 
+/* an icon that undoes our size or mapping this often within FIGHT_SECS is
+ * left alone: answering every change would flood the X server */
+#define FIGHT_MAX 8
+#define FIGHT_SECS 2
+
 typedef struct {
 	Window win;
 	gboolean mapped;
+	int x, w; /* last placed, in device pixels; w 0: not placed */
+	gboolean shown; /* we mapped it */
+	int fights;
+	gint64 fight_start;
+	gboolean given_up;
 } Icon;
 
 static Display *dpy;
@@ -37,6 +47,8 @@ static Atom a_sel, a_opcode, a_orient, a_manager, a_xembed, a_info;
 static int size = 18;
 static gboolean active;
 static guint shown = G_MAXUINT; /* icon count the bars last heard of */
+static int box_geom[4] = { -1, -1, -1, -1 };
+static gboolean box_mapped;
 static gulong xevent_id, layout_id;
 static GdkFrameClock *fclock;
 
@@ -86,23 +98,49 @@ static void place(void)
 	}
 	if (!n || !gtk_widget_get_mapped(holder) ||
 	    !gtk_widget_compute_bounds(holder, GTK_WIDGET(gtk_widget_get_root(holder)), &r)) {
-		XUnmapWindow(dpy, box);
-		XFlush(dpy);
+		if (box_mapped) {
+			box_mapped = FALSE;
+			XUnmapWindow(dpy, box);
+			XFlush(dpy);
+		}
 		return;
 	}
 	scale = gtk_widget_get_scale_factor(holder);
-	XMoveResizeWindow(dpy, box, (int)r.origin.x * scale,
-			  (int)(r.origin.y + (r.size.height - size) / 2) * scale,
-			  MAX((int)r.size.width * scale, 1), size * scale);
+	{
+		int g[4] = { (int)r.origin.x * scale, (int)(r.origin.y + (r.size.height - size) / 2) * scale,
+			     MAX((int)r.size.width * scale, 1), size * scale };
+
+		/* only ask the X server for what changed */
+		if (memcmp(g, box_geom, sizeof g)) {
+			memcpy(box_geom, g, sizeof g);
+			XMoveResizeWindow(dpy, box, g[0], g[1], g[2], g[3]);
+		}
+	}
 	for (i = 0; i < (int)icons->len; i++) {
 		Icon *ic = &g_array_index(icons, Icon, i);
 
 		if (!ic->mapped) continue;
-		XMoveResizeWindow(dpy, ic->win, x * scale, 0, size * scale, size * scale);
-		XMapRaised(dpy, ic->win);
+		if (ic->given_up) {
+			/* it keeps its own size; only keep it in its slot */
+			if (ic->x != x * scale) {
+				ic->x = x * scale;
+				XMoveWindow(dpy, ic->win, ic->x, 0);
+			}
+		} else if (ic->x != x * scale || ic->w != size * scale) {
+			ic->x = x * scale;
+			ic->w = size * scale;
+			XMoveResizeWindow(dpy, ic->win, ic->x, 0, ic->w, ic->w);
+		}
+		if (!ic->shown) {
+			ic->shown = TRUE;
+			XMapRaised(dpy, ic->win);
+		}
 		x += size + GAP;
 	}
-	XMapRaised(dpy, box);
+	if (!box_mapped) {
+		box_mapped = TRUE;
+		XMapRaised(dpy, box);
+	}
 	XFlush(dpy);
 }
 
@@ -116,12 +154,35 @@ static gboolean place_idle(gpointer p)
 	return G_SOURCE_REMOVE;
 }
 
+static void queue_place(void)
+{
+	if (!place_id) place_id = g_idle_add(place_idle, NULL);
+}
+
+/* TRUE when we may correct this icon once more */
+static gboolean may_fight(Icon *ic)
+{
+	gint64 now = g_get_monotonic_time();
+
+	if (ic->given_up) return FALSE;
+	if (now - ic->fight_start > FIGHT_SECS * G_USEC_PER_SEC) {
+		ic->fight_start = now;
+		ic->fights = 0;
+	}
+	if (++ic->fights > FIGHT_MAX) {
+		ic->given_up = TRUE;
+		g_message("pdwmbar: tray icon 0x%lx keeps changing itself; leaving it alone", ic->win);
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /* after GTK has allocated the widgets of this frame */
 static void after_layout(GdkFrameClock *fc, gpointer p)
 {
 	(void)fc;
 	(void)p;
-	if (!place_id) place_id = g_idle_add(place_idle, NULL);
+	queue_place();
 }
 
 static long info_flags(Window w)
@@ -160,7 +221,7 @@ static void dock(Window w)
 {
 	int (*old)(Display *, XErrorEvent *);
 	XWindowAttributes wa;
-	Icon ic = { w, TRUE };
+	Icon ic = { .win = w, .mapped = TRUE };
 
 	if (find(w, NULL)) return;
 	old = XSetErrorHandler(ignore_xerror);
@@ -220,7 +281,8 @@ static gboolean on_xevent(GdkX11Display *d, gpointer xev, gpointer p)
 	case UnmapNotify:
 		if ((ic = find(e->xunmap.window, NULL)) && ic->mapped) {
 			/* icons unmap themselves now and then; XEMBED_MAPPED decides */
-			if (info_flags(ic->win) & XEMBED_MAPPED) XMapRaised(dpy, ic->win);
+			ic->shown = FALSE;
+			if ((info_flags(ic->win) & XEMBED_MAPPED) && may_fight(ic)) queue_place();
 			return TRUE;
 		}
 		break;
@@ -230,17 +292,23 @@ static gboolean on_xevent(GdkX11Display *d, gpointer xev, gpointer p)
 
 			if (m != ic->mapped) {
 				ic->mapped = m;
+				ic->shown = FALSE;
+				ic->w = 0;
 				if (!m) XUnmapWindow(dpy, ic->win);
-				place();
+				queue_place();
 			}
 			return TRUE;
 		}
 		break;
 	case ConfigureNotify:
-		/* an icon resized itself: put it back */
-		if (find(e->xconfigure.window, NULL) &&
-		    (e->xconfigure.width != size || e->xconfigure.height != size)) {
-			place();
+		/* an icon moved or resized itself: put it back, unless it keeps
+		 * doing so */
+		if ((ic = find(e->xconfigure.window, NULL))) {
+			if ((e->xconfigure.x != ic->x || e->xconfigure.width != ic->w ||
+			     e->xconfigure.height != ic->w) && ic->w && may_fight(ic)) {
+				ic->w = 0; /* placed again on the next run */
+				queue_place();
+			}
 			return TRUE;
 		}
 		break;
@@ -357,6 +425,8 @@ void xembed_stop(void)
 	XDestroyWindow(dpy, box);
 	XFlush(dpy);
 	owner = box = None;
+	box_mapped = FALSE;
+	box_geom[0] = box_geom[1] = box_geom[2] = box_geom[3] = -1;
 	holder = NULL;
 	active = FALSE;
 }

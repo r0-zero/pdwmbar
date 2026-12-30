@@ -39,8 +39,8 @@ tests/test_blockcfg: tests/test_blockcfg.c src/blockcfg.c src/blockcfg.h
 
 # runs pdwmbar on a virtual screen against a fake pdwm (needs Xvfb, xprop,
 # xdotool, python3 and dbus-run-session)
-check-x: pdwmbar tests/sni_item
-	SNI_ITEM=./tests/sni_item sh tests/test_xvfb.sh ./pdwmbar
+check-x: pdwmbar tests/sni_item tests/xembed_icon
+	SNI_ITEM=./tests/sni_item XEMBED_ICON=./tests/xembed_icon sh tests/test_xvfb.sh ./pdwmbar
 
 tests/xembed_icon: tests/xembed_icon.c
 	$(CC) -std=gnu11 -Wall -g -o $@ $< $(shell $(PKG_CONFIG) --cflags --libs x11)

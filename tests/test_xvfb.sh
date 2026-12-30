@@ -5,11 +5,13 @@
 #
 # usage: sh tests/test_xvfb.sh ./pdwmbar [snapshot.png [screen.png]]
 # SNI_ITEM may name the tests/sni_item binary to test the tray too.
+# XEMBED_ICON may name the tests/xembed_icon binary to test the old X tray.
 set -u
 BIN=$(readlink -f "${1:-./pdwmbar}")
 SNAP=${2:-}
 SCREEN=${3:-}
 SNI=${SNI_ITEM:-}
+XICON=${XEMBED_ICON:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 FAIL=0
@@ -21,6 +23,7 @@ bad() { printf 'FAIL %s\n' "$1"; FAIL=1; }
 cleanup() {
 	[ -n "${BAR:-}" ] && kill "$BAR" 2>/dev/null
 	[ -n "${ITEM:-}" ] && kill "$ITEM" 2>/dev/null
+	[ -n "${XI:-}" ] && kill "$XI" 2>/dev/null
 	[ -n "${DBUS_PID:-}" ] && kill "$DBUS_PID" 2>/dev/null
 	[ -n "${FAKE:-}" ] && kill "$FAKE" 2>/dev/null
 	[ -n "${XVFB:-}" ] && kill "$XVFB" 2>/dev/null
@@ -223,6 +226,19 @@ sleep 2.5
 grep -q '"cmd":"subscribe"' "$T/ipc2.log" 2>/dev/null && ok "reconnects when pdwm comes back" ||
 	bad "no reconnect"
 kill -0 "$BAR" 2>/dev/null && ok "pdwmbar still running" || bad "pdwmbar died"
+
+# an old type tray icon that keeps resizing itself must not start an endless
+# resize exchange with the bar: that floods the X server and freezes the desktop
+if [ -n "$XICON" ]; then
+	"$XICON" fight > "$T/xicon.log" 2>&1 &
+	XI=$!
+	sleep 3
+	n=$(grep -c '^fight' "$T/xicon.log")
+	grep -q '^parent' "$T/xicon.log" && ok "old type tray icon docks" || bad "old type icon did not dock"
+	[ "$n" -lt 50 ] && ok "an icon that fights its size is left alone ($n resizes)" ||
+		bad "endless resize exchange with a tray icon ($n resizes in 3s)"
+	kill -0 "$BAR" 2>/dev/null && ok "pdwmbar still running" || bad "pdwmbar died"
+fi
 
 if [ -n "$SNAP" ]; then
 	sleep 1

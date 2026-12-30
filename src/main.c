@@ -280,17 +280,6 @@ int main(int argc, char **argv)
 
 	/* pdwmbar is an X11 dock; never pick a Wayland display */
 	g_setenv("GDK_BACKEND", "x11", TRUE);
-	/* Draw with cairo, without OpenGL. With GL on X11, GTK takes the window's
-	 * visual from the GL config, which often has no alpha channel, and the
-	 * see-through parts come out black. The bar is small; cairo is plenty.
-	 * Set GSK_RENDERER or GDK_DISABLE yourself to override. */
-	if (!g_getenv("GSK_RENDERER")) g_setenv("GSK_RENDERER", "cairo", TRUE);
-	if (!g_getenv("GDK_DISABLE") && !g_getenv("GDK_DEBUG")) {
-		if (gtk_get_major_version() == 4 && gtk_get_minor_version() >= 16)
-			g_setenv("GDK_DISABLE", "gl,vulkan", TRUE);
-		else
-			g_setenv("GDK_DEBUG", "gl-disable", TRUE);
-	}
 	app = gtk_application_new("org.phyos.pdwmbar", G_APPLICATION_NON_UNIQUE);
 	g_application_add_main_option_entries(G_APPLICATION(app), entries);
 	g_signal_connect(app, "handle-local-options", G_CALLBACK(local_options), NULL);

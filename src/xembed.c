@@ -262,11 +262,15 @@ static void acquire(void)
 	XEvent ev = { 0 };
 	Window root = DefaultRootWindow(dpy);
 	long horz = 0; /* _NET_SYSTEM_TRAY_ORIENTATION_HORZ */
+	unsigned long vis;
 
 	owner = XCreateSimpleWindow(dpy, root, -1, -1, 1, 1, 0, 0, 0);
 	XSelectInput(dpy, owner, StructureNotifyMask);
 	XChangeProperty(dpy, owner, a_orient, XA_CARDINAL, 32, PropModeReplace,
 			(unsigned char *)&horz, 1);
+	vis = XVisualIDFromVisual(DefaultVisual(dpy, DefaultScreen(dpy)));
+	XChangeProperty(dpy, owner, XInternAtom(dpy, "_NET_SYSTEM_TRAY_VISUAL", False), XA_VISUALID,
+			32, PropModeReplace, (unsigned char *)&vis, 1);
 	XSetSelectionOwner(dpy, a_sel, owner, CurrentTime);
 	if (XGetSelectionOwner(dpy, a_sel) != owner) {
 		g_message("pdwmbar: could not take the X tray selection");
@@ -286,12 +290,8 @@ static void acquire(void)
 
 static unsigned long box_pixel(void)
 {
-	XWindowAttributes wa;
-	/* the island colour; a 32 bit window also needs an opaque alpha */
-	unsigned long rgb = 0x0b0e13;
-
-	if (XGetWindowAttributes(dpy, toplevel, &wa) && wa.depth == 32) return 0xff000000ul | rgb;
-	return rgb;
+	/* the island colour, in the default visual */
+	return 0x0b0e13;
 }
 
 /* holder: the widget whose place the icons take; win: its toplevel, mapped */
@@ -314,10 +314,17 @@ void xembed_start(GtkWidget *holder_widget, GtkWindow *win, int icon_size)
 	a_xembed = XInternAtom(dpy, "_XEMBED", False);
 	a_info = XInternAtom(dpy, "_XEMBED_INFO", False);
 
+	/* the icons' box uses the screen's default visual, not the bar's 32 bit
+	 * one: GTK 3 tray icons (nm-applet and the like) paint a ParentRelative
+	 * background, which only works on a parent of their own depth, and they
+	 * take that visual from _NET_SYSTEM_TRAY_VISUAL */
 	wa.background_pixel = box_pixel();
+	wa.border_pixel = 0;
+	wa.colormap = DefaultColormap(dpy, DefaultScreen(dpy));
 	wa.event_mask = SubstructureNotifyMask;
-	box = XCreateWindow(dpy, toplevel, 0, 0, 1, 1, 0, CopyFromParent, InputOutput,
-			    CopyFromParent, CWBackPixel | CWEventMask, &wa);
+	box = XCreateWindow(dpy, toplevel, 0, 0, 1, 1, 0, DefaultDepth(dpy, DefaultScreen(dpy)),
+			    InputOutput, DefaultVisual(dpy, DefaultScreen(dpy)),
+			    CWBackPixel | CWBorderPixel | CWColormap | CWEventMask, &wa);
 	xevent_id = g_signal_connect(d, "xevent", G_CALLBACK(on_xevent), NULL);
 	fclock = g_object_ref(gdk_surface_get_frame_clock(s));
 	layout_id = g_signal_connect(fclock, "layout", G_CALLBACK(after_layout), NULL);

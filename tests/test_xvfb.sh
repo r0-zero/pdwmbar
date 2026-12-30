@@ -227,6 +227,24 @@ grep -q '"cmd":"subscribe"' "$T/ipc2.log" 2>/dev/null && ok "reconnects when pdw
 	bad "no reconnect"
 kill -0 "$BAR" 2>/dev/null && ok "pdwmbar still running" || bad "pdwmbar died"
 
+# a new pdwmbar finds tray items that registered with the one before it and,
+# like Electron apps, never register again
+if [ -n "$SNI" ]; then
+	kill "$BAR"
+	wait "$BAR" 2>/dev/null
+	"$BIN" >"$T/bar2.log" 2>&1 &
+	BAR=$!
+	sleep 2.5
+	reg=$(gdbus call --session -d org.kde.StatusNotifierWatcher -o /StatusNotifierWatcher \
+		-m org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher \
+		RegisteredStatusNotifierItems 2>&1)
+	n=$(printf '%s' "$reg" | grep -o '/StatusNotifierItem' | wc -l)
+	[ "$n" = 1 ] && ok "a restarted pdwmbar finds the tray item that was already there" ||
+		bad "tray items after a restart: $reg"
+	grep -c '^registered' "$T/sni.log" | grep -qx 1 && ok "the item did not register again" ||
+		bad "item registered more than once"
+fi
+
 # an old type tray icon that keeps resizing itself must not start an endless
 # resize exchange with the bar: that floods the X server and freezes the desktop
 if [ -n "$XICON" ]; then

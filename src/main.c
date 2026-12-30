@@ -282,6 +282,9 @@ int main(int argc, char **argv)
 
 	/* pdwmbar is an X11 dock; never pick a Wayland display */
 	g_setenv("GDK_BACKEND", "x11", TRUE);
+	/* block scripts refresh the bar with pkill -RTMIN+N "${STATUSBAR:-dwmblocks}";
+	 * pdwm sets this for what it starts, this covers a pdwmbar started by hand */
+	g_setenv("STATUSBAR", "pdwmbar", TRUE);
 	app = gtk_application_new("org.phyos.pdwmbar", G_APPLICATION_NON_UNIQUE);
 	g_application_add_main_option_entries(G_APPLICATION(app), entries);
 	g_signal_connect(app, "handle-local-options", G_CALLBACK(local_options), NULL);

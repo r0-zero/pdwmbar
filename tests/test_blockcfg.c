@@ -1,0 +1,106 @@
+/* tests for blockcfg: the dwmblocks files pdwmbar reads */
+#include "blockcfg.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int fails;
+
+#define CHECK(c)                                                                  \
+	do {                                                                      \
+		if (!(c)) {                                                       \
+			fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);   \
+			fails++;                                                  \
+		}                                                                 \
+	} while (0)
+
+static void put(const char *dir, const char *name, const char *text)
+{
+	char path[512];
+	FILE *f;
+
+	snprintf(path, sizeof path, "%s/%s", dir, name);
+	f = fopen(path, "w");
+	if (!f) {
+		perror(path);
+		exit(1);
+	}
+	fputs(text, f);
+	fclose(f);
+}
+
+int main(void)
+{
+	char dir[] = "/tmp/test_blockcfg.XXXXXX", sub[600], cfg[600];
+	BlockList l;
+
+	if (!mkdtemp(dir)) return 1;
+	snprintf(sub, sizeof sub, "%s/statusbar", dir);
+	mkdir(sub, 0755);
+	snprintf(cfg, sizeof cfg, "%s/dwmblocks.cfg", dir);
+
+	/* the layout pOS-make-bar and physettings write */
+	put(dir, "dwmblocks.cfg",
+	    "# made by pOS-make-bar\n"
+	    "blocks = (\n"
+	    "@include \"statusbar/pOS-clock.cfg\",\n"
+	    "@include \"statusbar/pOS-battery.cfg\",\n"
+	    "@include \"statusbar/missing.cfg\",\n"
+	    "  { cmd = \"echo \\\"hi\\\" | tr a-z A-Z\"; interval = 5; signal = 0; } // inline\n"
+	    ");\n");
+	put(sub, "pOS-clock.cfg", "{\ncmd = \"pOS-clock\";\ninterval = 60;\nsignal = 1;\n}\n");
+	put(sub, "pOS-battery.cfg", "/* c comment */ { cmd = \"pOS-battery\"; interval = 5; signal = 3; }");
+	CHECK(blockcfg_load(&l, cfg) == 0);
+	CHECK(l.n == 3);
+	if (l.n == 3) {
+		CHECK(!strcmp(l.v[0].name, "pOS-clock"));
+		CHECK(!strcmp(l.v[0].cmd, "pOS-clock"));
+		CHECK(l.v[0].interval == 60 && l.v[0].signal == 1 && l.v[0].critical == -1);
+		CHECK(!strcmp(l.v[1].name, "pOS-battery"));
+		CHECK(l.v[1].critical == 20); /* the battery default */
+		CHECK(!strcmp(l.v[2].cmd, "echo \"hi\" | tr a-z A-Z"));
+		CHECK(!strcmp(l.v[2].name, "echo"));
+	}
+	CHECK(l.error && strstr(l.error, "missing.cfg")); /* a missing file is reported */
+	blockcfg_free(&l);
+
+	/* critical given, signal out of range, long command (dwmblocks cut at 49) */
+	put(dir, "dwmblocks.cfg",
+	    "blocks = ( { cmd = \"/usr/bin/pOS-volume --with-a-very-long-argument-list-that-dwmblocks-cut\";"
+	    " interval = 0; signal = 99; critical = 15; } );");
+	CHECK(blockcfg_load(&l, cfg) == 0);
+	CHECK(l.n == 1);
+	if (l.n == 1) {
+		CHECK(!strcmp(l.v[0].name, "pOS-volume"));
+		CHECK(strlen(l.v[0].cmd) > 60);
+		CHECK(l.v[0].signal == 0);
+		CHECK(l.v[0].critical == 15);
+	}
+	blockcfg_free(&l);
+
+	/* broken files */
+	put(dir, "dwmblocks.cfg", "blocks = ( { cmd = \"x\"; ");
+	CHECK(blockcfg_load(&l, cfg) < 0 && l.error);
+	blockcfg_free(&l);
+	CHECK(blockcfg_load(&l, "/nonexistent/dwmblocks.cfg") < 0 && l.error);
+	blockcfg_free(&l);
+
+	/* percent */
+	CHECK(blockcfg_percent("\xef\x89\x80 15%") == 15);
+	CHECK(blockcfg_percent("C 100%") == 100);
+	CHECK(blockcfg_percent("12:34") == -1);
+	CHECK(blockcfg_percent("v2 at 7%") == 7);
+
+	put(dir, "x", "");
+	snprintf(cfg, sizeof cfg, "rm -rf '%s'", dir);
+	if (system(cfg) != 0) fails++;
+	if (fails) {
+		fprintf(stderr, "test_blockcfg: %d failed\n", fails);
+		return 1;
+	}
+	puts("test_blockcfg: ok");
+	return 0;
+}

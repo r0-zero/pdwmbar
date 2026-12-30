@@ -101,6 +101,7 @@ void tray_item_scroll(TrayItem *it, int delta, gboolean horizontal);
 void xembed_start(GtkWidget *holder, GtkWindow *win, int icon_size);
 void xembed_stop(void);
 guint xembed_count(void);
+void xembed_debug(void);
 
 /* ---- profiles (pdwm-layout) ---- */
 GtkWidget *profiles_button_new(const Conf *c);
@@ -112,6 +113,9 @@ void x11_make_dock(GtkWindow *win, int x, int y, int w, int h, int strut_top,
 void x11_move(GtkWindow *win, int x, int y, int w, int h);
 GdkPaintable *x11_window_icon(gulong window, int size); /* new ref or NULL */
 gboolean x11_has_compositor(void); /* someone owns _NET_WM_CM_Sn */
+void x11_debug_window(GtkWindow *win, gboolean solid);
+/* cut the window to these rectangles (rounded by radius); n == 0 removes the cut */
+void x11_shape(GtkWindow *win, const GdkRectangle *r, int n, int radius);
 
 /* ---- bars ---- */
 typedef struct Bar Bar;

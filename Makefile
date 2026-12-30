@@ -4,12 +4,12 @@ PREFIX ?= /usr
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 
-PKGS = gtk4 json-glib-1.0 x11
+PKGS = gtk4 json-glib-1.0 x11 xext
 CFLAGS ?= -O2 -g
 # kept apart from CFLAGS so "make CFLAGS=..." (makepkg, sanitizers) still works
 BAR_CFLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DVERSION=\"$(VERSION)\" \
 	     $(shell $(PKG_CONFIG) --cflags $(PKGS))
-BAR_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS))
+BAR_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 
 SRC = src/main.c src/bar.c src/ipc.c src/blocks.c src/blockcfg.c src/tray.c \
       src/profiles.c src/conf.c src/x11.c src/xembed.c
@@ -39,8 +39,8 @@ tests/test_blockcfg: tests/test_blockcfg.c src/blockcfg.c src/blockcfg.h
 
 # runs pdwmbar on a virtual screen against a fake pdwm (needs Xvfb, xprop,
 # xdotool, python3 and dbus-run-session)
-check-x: pdwmbar tests/sni_item
-	SNI_ITEM=./tests/sni_item sh tests/test_xvfb.sh ./pdwmbar
+check-x: pdwmbar tests/sni_item tests/xembed_icon
+	SNI_ITEM=./tests/sni_item XEMBED_ICON=./tests/xembed_icon sh tests/test_xvfb.sh ./pdwmbar
 
 tests/xembed_icon: tests/xembed_icon.c
 	$(CC) -std=gnu11 -Wall -g -o $@ $< $(shell $(PKG_CONFIG) --cflags --libs x11)

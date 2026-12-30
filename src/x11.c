@@ -4,8 +4,11 @@
  */
 #include "pdwmbar.h"
 
+#include <math.h>
+
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
 #include <gdk/x11/gdkx.h>
 
 static Display *xdisplay(void)
@@ -145,4 +148,70 @@ gboolean x11_has_compositor(void)
 	g_snprintf(name, sizeof name, "_NET_WM_CM_S%d", DefaultScreen(dpy));
 	a = XInternAtom(dpy, name, False);
 	return XGetSelectionOwner(dpy, a) != None;
+}
+
+/* PDWMBAR_DEBUG=1: say what decides whether the background can be see-through */
+void x11_debug_window(GtkWindow *win, gboolean solid)
+{
+	Display *dpy = xdisplay();
+	XWindowAttributes wa;
+	GskRenderer *r;
+	char name[32];
+	Window w, cm = None;
+
+	if (!g_getenv("PDWMBAR_DEBUG") || !dpy) return;
+	w = xwindow(win);
+	g_snprintf(name, sizeof name, "_NET_WM_CM_S%d", DefaultScreen(dpy));
+	cm = XGetSelectionOwner(dpy, XInternAtom(dpy, name, False));
+	r = gtk_native_get_renderer(GTK_NATIVE(win));
+	if (w != None && XGetWindowAttributes(dpy, w, &wa))
+		g_printerr("pdwmbar: window 0x%lx depth %d visual 0x%lx, compositor %s (0x%lx), "
+			   "solid %s, renderer %s, gtk %u.%u.%u\n",
+			   w, wa.depth, XVisualIDFromVisual(wa.visual), cm ? "yes" : "no", cm,
+			   solid ? "on" : "off", r ? G_OBJECT_TYPE_NAME(r) : "none",
+			   gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version());
+}
+
+void x11_shape(GtkWindow *win, const GdkRectangle *r, int n, int radius)
+{
+	Display *dpy = xdisplay();
+	Window w = xwindow(win);
+	XWindowAttributes wa;
+	Pixmap mask;
+	GC gc;
+	int i, ev, er;
+
+	if (!dpy || w == None || !XShapeQueryExtension(dpy, &ev, &er)) return;
+	if (n <= 0) {
+		XShapeCombineMask(dpy, w, ShapeBounding, 0, 0, None, ShapeSet);
+		return;
+	}
+	if (!XGetWindowAttributes(dpy, w, &wa) || wa.width <= 0 || wa.height <= 0) return;
+	mask = XCreatePixmap(dpy, w, wa.width, wa.height, 1);
+	gc = XCreateGC(dpy, mask, 0, NULL);
+	XSetForeground(dpy, gc, 0);
+	XFillRectangle(dpy, mask, gc, 0, 0, wa.width, wa.height);
+	XSetForeground(dpy, gc, 1);
+	for (i = 0; i < n; i++) {
+		int x = r[i].x, y = r[i].y, rw = r[i].width, rh = r[i].height;
+		double rad = MIN(radius, MIN(rw, rh) / 2);
+		int j;
+
+		if (rw <= 0 || rh <= 0) continue;
+		/* one row at a time: a pixel is kept when its centre is inside the
+		 * rounded rectangle, the same edge GTK's antialiasing is centred on */
+		for (j = 0; j < rh; j++) {
+			double yc = j + 0.5, dy = 0;
+			int inset = 0;
+
+			if (yc < rad) dy = rad - yc;
+			else if (yc > rh - rad) dy = yc - (rh - rad);
+			if (dy > 0) inset = (int)ceil(rad - sqrt(rad * rad - dy * dy) - 0.5);
+			if (rw - 2 * inset > 0)
+				XFillRectangle(dpy, mask, gc, x + inset, y + j, rw - 2 * inset, 1);
+		}
+	}
+	XShapeCombineMask(dpy, w, ShapeBounding, 0, 0, mask, ShapeSet);
+	XFreeGC(dpy, gc);
+	XFreePixmap(dpy, mask);
 }

@@ -21,6 +21,14 @@ struct Bar {
 	gulong title_window;
 	GtkWidget *traybox, *snibox, *xholder, *blockbox;
 	GPtrArray *blockw; /* GtkWidget *, one per block */
+
+	/* without a compositor the window is cut to the islands (X shape), so the
+	 * gaps show what is behind, like pdwm's own three bar windows */
+	GdkFrameClock *fclock;
+	gulong layout_id;
+	guint shape_id;
+	GdkRectangle shape[3];
+	int nshape; /* -1: not cut */
 };
 
 typedef void (*ClickFn)(Bar *b, GtkWidget *w, int button, double x, double y);
@@ -495,19 +503,80 @@ void bar_update_pdwm(Bar *b)
 
 /* see-through when a compositor runs; picom often starts after the bar, so
  * follow it instead of looking once */
-static gboolean check_compositor(gpointer win)
+static gboolean update_shape(gpointer p)
 {
-	set_class(win, "solid", !x11_has_compositor());
+	Bar *b = p;
+	GtkWidget *isl[3] = { b->left, b->center, b->right };
+	GdkRectangle r[3];
+	int i, n = 0, scale = gtk_widget_get_scale_factor(b->win);
+
+	b->shape_id = 0;
+	if (!gtk_widget_get_mapped(b->win)) return G_SOURCE_REMOVE;
+	if (!gtk_widget_has_css_class(b->win, "solid")) {
+		if (b->nshape >= 0) x11_shape(GTK_WINDOW(b->win), NULL, 0, 0);
+		b->nshape = -1;
+		return G_SOURCE_REMOVE;
+	}
+	for (i = 0; i < 3; i++) {
+		graphene_rect_t g;
+
+		if (!gtk_widget_get_visible(isl[i]) || !gtk_widget_get_child_visible(isl[i]) ||
+		    !gtk_widget_compute_bounds(isl[i], b->win, &g) || g.size.width < 1 ||
+		    g.origin.x < 0 || g.origin.y < 0 || g.size.height < b->conf->height / 2)
+			continue;
+		r[n].x = (int)(g.origin.x * scale);
+		r[n].y = (int)(g.origin.y * scale);
+		r[n].width = (int)(g.size.width * scale + 0.5);
+		r[n].height = (int)(g.size.height * scale + 0.5);
+		n++;
+	}
+	if (n == 0) return G_SOURCE_REMOVE; /* not laid out yet */
+	if (n == b->nshape && !memcmp(r, b->shape, n * sizeof *r)) return G_SOURCE_REMOVE;
+	memcpy(b->shape, r, n * sizeof *r);
+	b->nshape = n;
+	/* the radius of .island in style.css */
+	if (g_getenv("PDWMBAR_DEBUG")) g_printerr("pdwmbar: cut to %d islands, first %d,%d %dx%d\n", n, r[0].x, r[0].y, r[0].width, r[0].height);
+	x11_shape(GTK_WINDOW(b->win), r, n, 12 * scale);
+	return G_SOURCE_REMOVE;
+}
+
+static void queue_shape(Bar *b)
+{
+	if (!b->shape_id) b->shape_id = g_idle_add(update_shape, b);
+}
+
+static void after_layout(GdkFrameClock *fc, gpointer p)
+{
+	(void)fc;
+	queue_shape(p);
+}
+
+static gboolean check_compositor(gpointer p)
+{
+	Bar *b = p;
+	GtkWidget *win = b->win;
+	gboolean solid = !x11_has_compositor();
+
+	if (solid != gtk_widget_has_css_class(win, "solid") ||
+	    !g_object_get_data(G_OBJECT(win), "debug-said")) {
+		set_class(win, "solid", solid);
+		queue_shape(b);
+		if (gtk_widget_get_mapped(win)) {
+			x11_debug_window(GTK_WINDOW(win), solid);
+			xembed_debug();
+			g_object_set_data(G_OBJECT(win), "debug-said", GINT_TO_POINTER(1));
+		}
+	}
 	return G_SOURCE_CONTINUE;
 }
 
 static void follow_compositor(Bar *b)
 {
-	check_compositor(b->win);
+	check_compositor(b);
 	/* GTK does not notice a compositor that starts later; looking every two
 	 * seconds is one round trip to the X server */
 	g_object_set_data_full(G_OBJECT(b->win), "compositor-watch",
-			       GUINT_TO_POINTER(g_timeout_add_seconds(2, check_compositor, b->win)),
+			       GUINT_TO_POINTER(g_timeout_add_seconds(2, check_compositor, b)),
 			       (GDestroyNotify)(void (*)(void))g_source_remove);
 }
 
@@ -556,6 +625,9 @@ Bar *bar_new(GtkApplication *app, const Conf *c, int x, int y, int w, int h)
 	gtk_window_set_child(GTK_WINDOW(b->win), cb);
 
 	gtk_widget_realize(b->win);
+	b->nshape = -1;
+	b->fclock = g_object_ref(gdk_surface_get_frame_clock(gtk_native_get_surface(GTK_NATIVE(b->win))));
+	b->layout_id = g_signal_connect(b->fclock, "layout", G_CALLBACK(after_layout), b);
 	x11_make_dock(GTK_WINDOW(b->win), x, y, w, bh, y + bh, x, x + w - 1);
 	gtk_window_present(GTK_WINDOW(b->win));
 	x11_move(GTK_WINDOW(b->win), x, y, w, bh);
@@ -568,6 +640,10 @@ Bar *bar_new(GtkApplication *app, const Conf *c, int x, int y, int w, int h)
 
 void bar_free(Bar *b)
 {
+	g_object_set_data(G_OBJECT(b->win), "compositor-watch", NULL);
+	if (b->shape_id) g_source_remove(b->shape_id);
+	g_signal_handler_disconnect(b->fclock, b->layout_id);
+	g_object_unref(b->fclock);
 	gtk_widget_unparent(b->layout_pop);
 	gtk_window_destroy(GTK_WINDOW(b->win));
 	g_ptr_array_unref(b->blockw);

@@ -53,7 +53,7 @@ static void load_user_css(void)
 	user_css = gtk_css_provider_new();
 	gtk_css_provider_load_from_path(user_css, conf.css_path);
 	gtk_style_context_add_provider_for_display(d, GTK_STYLE_PROVIDER(user_css),
-						   GTK_STYLE_PROVIDER_PRIORITY_USER);
+						   GTK_STYLE_PROVIDER_PRIORITY_USER + 2);
 }
 
 static void css_changed(GFileMonitor *m, GFile *f, GFile *o, GFileMonitorEvent ev, gpointer p)
@@ -76,8 +76,10 @@ static void load_css(void)
 
 	gtk_css_provider_load_from_resource(p, "/org/phyos/pdwmbar/style.css");
 	gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(d), "/org/phyos/pdwmbar/icons");
+	/* above ~/.config/gtk-4.0/gtk.css (USER), which often paints every
+	 * window with an opaque background and would hide the see-through bar */
 	gtk_style_context_add_provider_for_display(d, GTK_STYLE_PROVIDER(p),
-						   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+						   GTK_STYLE_PROVIDER_PRIORITY_USER + 1);
 	g_object_unref(p);
 	load_user_css();
 	if (conf.css_path) {

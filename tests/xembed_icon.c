@@ -2,6 +2,8 @@
  * A tiny old-style (XEmbed) tray icon for tests: it docks with whoever owns
  * _NET_SYSTEM_TRAY_S0, docks again when a new tray announces itself
  * (MANAGER), paints itself red, and prints "click N" and "parent 0x..." lines.
+ * With "fight" it resizes itself back to 30x30 whenever the tray resizes it,
+ * the way some GTK 3 icons do, and prints "fight N" each time.
  */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -32,8 +34,9 @@ static void dock(void)
 	fflush(stdout);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+	int fight = argc > 1 && !strcmp(argv[1], "fight"), fights = 0;
 	long xinfo[2] = { 0, 1 }; /* version 0, XEMBED_MAPPED */
 	XEvent ev;
 
@@ -52,6 +55,10 @@ int main(void)
 		XNextEvent(dpy, &ev);
 		if (ev.type == ButtonPress) {
 			printf("click %u\n", ev.xbutton.button);
+		} else if (fight && ev.type == ConfigureNotify && ev.xconfigure.window == win &&
+			   (ev.xconfigure.width != 30 || ev.xconfigure.height != 30)) {
+			XResizeWindow(dpy, win, 30, 30);
+			printf("fight %d\n", ++fights);
 		} else if (ev.type == ReparentNotify && ev.xreparent.window == win) {
 			printf("parent 0x%lx\n", (unsigned long)ev.xreparent.parent);
 		} else if (ev.type == ClientMessage && ev.xclient.message_type == manager &&

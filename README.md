@@ -12,7 +12,7 @@ never holds the others back, and there is no 50 character limit any more.
 
 ## Build
 
-Arch packages: `gtk4 json-glib libx11` (and `base-devel`).
+Arch packages: `gtk4 json-glib libx11 libxext` (and `base-devel`).
 
 ```sh
 make
@@ -91,5 +91,10 @@ when the file changes. The built-in style is in `data/style.css`. Islands are `.
 (e.g. `.block-pOS-battery`); tags are `.tag` with `.selected`, `.occupied` and `.urgent`.
 
 With picom running, the space around the islands is see-through. Without a compositor the
-bar is one solid strip. pdwmbar looks for the compositor every two seconds, so picom may start
-after it.
+window is cut to the shape of the three islands (X Shape), so the gaps still show what is
+behind, the way pdwm's own bar uses three windows. The cut uses a 12px corner radius, the one
+in the built-in style. pdwmbar looks for the compositor every two seconds, so picom may start
+or stop at any time.
+
+`PDWMBAR_DEBUG=1 pdwmbar` prints the window depth, whether a compositor is seen, the renderer,
+who holds the old X tray and how many tray icons there are.

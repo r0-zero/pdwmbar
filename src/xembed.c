@@ -358,3 +358,29 @@ guint xembed_count(void)
 {
 	return active ? visible_count() : 0;
 }
+
+/* PDWMBAR_DEBUG=1: who holds the X tray and how many icons we have */
+void xembed_debug(void)
+{
+	Window o;
+	XClassHint ch = { 0 };
+	char *name = NULL;
+
+	if (!g_getenv("PDWMBAR_DEBUG") || !dpy) return;
+	o = XGetSelectionOwner(dpy, a_sel);
+	if (o && o != owner) {
+		Window root, parent, *kids = NULL;
+		unsigned int n;
+		/* the owner is often a child of the program's own window */
+		if (!XGetClassHint(dpy, o, &ch) && XQueryTree(dpy, o, &root, &parent, &kids, &n) &&
+		    parent != root)
+			XGetClassHint(dpy, parent, &ch);
+		if (kids) XFree(kids);
+		name = ch.res_name;
+	}
+	g_printerr("pdwmbar: X tray owner 0x%lx (%s), %u old type icons (%u shown), %u new type icons\n",
+		   o, !o ? "nobody" : o == owner ? "pdwmbar" : name ? name : "someone else",
+		   icons ? icons->len : 0, visible_count(), tray_count());
+	if (ch.res_name) XFree(ch.res_name);
+	if (ch.res_class) XFree(ch.res_class);
+}

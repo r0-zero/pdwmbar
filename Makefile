@@ -4,7 +4,7 @@ PREFIX ?= /usr
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 
-PKGS = gtk4 json-glib-1.0 x11
+PKGS = gtk4 json-glib-1.0 x11 xext
 CFLAGS ?= -O2 -g
 # kept apart from CFLAGS so "make CFLAGS=..." (makepkg, sanitizers) still works
 BAR_CFLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DVERSION=\"$(VERSION)\" \

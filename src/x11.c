@@ -6,6 +6,7 @@
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
 #include <gdk/x11/gdkx.h>
 
 static Display *xdisplay(void)
@@ -167,4 +168,42 @@ void x11_debug_window(GtkWindow *win, gboolean solid)
 			   w, wa.depth, XVisualIDFromVisual(wa.visual), cm ? "yes" : "no", cm,
 			   solid ? "on" : "off", r ? G_OBJECT_TYPE_NAME(r) : "none",
 			   gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version());
+}
+
+void x11_shape(GtkWindow *win, const GdkRectangle *r, int n, int radius)
+{
+	Display *dpy = xdisplay();
+	Window w = xwindow(win);
+	XWindowAttributes wa;
+	Pixmap mask;
+	GC gc;
+	int i, ev, er;
+
+	if (!dpy || w == None || !XShapeQueryExtension(dpy, &ev, &er)) return;
+	if (n <= 0) {
+		XShapeCombineMask(dpy, w, ShapeBounding, 0, 0, None, ShapeSet);
+		return;
+	}
+	if (!XGetWindowAttributes(dpy, w, &wa) || wa.width <= 0 || wa.height <= 0) return;
+	mask = XCreatePixmap(dpy, w, wa.width, wa.height, 1);
+	gc = XCreateGC(dpy, mask, 0, NULL);
+	XSetForeground(dpy, gc, 0);
+	XFillRectangle(dpy, mask, gc, 0, 0, wa.width, wa.height);
+	XSetForeground(dpy, gc, 1);
+	for (i = 0; i < n; i++) {
+		int x = r[i].x, y = r[i].y, rw = r[i].width, rh = r[i].height;
+		int rad = MIN(radius, MIN(rw, rh) / 2), d = 2 * rad;
+
+		if (rw <= 0 || rh <= 0) continue;
+		XFillRectangle(dpy, mask, gc, x + rad, y, rw - d, rh);
+		XFillRectangle(dpy, mask, gc, x, y + rad, rw, rh - d);
+		if (rad <= 0) continue;
+		XFillArc(dpy, mask, gc, x, y, d, d, 0, 360 * 64);
+		XFillArc(dpy, mask, gc, x + rw - d - 1, y, d, d, 0, 360 * 64);
+		XFillArc(dpy, mask, gc, x, y + rh - d - 1, d, d, 0, 360 * 64);
+		XFillArc(dpy, mask, gc, x + rw - d - 1, y + rh - d - 1, d, d, 0, 360 * 64);
+	}
+	XShapeCombineMask(dpy, w, ShapeBounding, 0, 0, mask, ShapeSet);
+	XFreeGC(dpy, gc);
+	XFreePixmap(dpy, mask);
 }

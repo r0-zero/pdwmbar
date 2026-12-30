@@ -367,13 +367,89 @@ static void watched_vanished(GDBusConnection *c, const char *name, gpointer p)
 	}
 }
 
+/* note an item with our watcher, announce it and show it */
+static void watch_item(const char *b, const char *ipath)
+{
+	char *id, *owner = NULL;
+	guint i;
+
+	/* one id per item: an app may register with its well-known name and
+	 * later with its unique one (or be found by scan_items under either) */
+	if (b[0] != ':') {
+		GVariant *r = g_dbus_connection_call_sync(
+			bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+			"GetNameOwner", g_variant_new("(s)", b), G_VARIANT_TYPE("(s)"),
+			G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+
+		if (!r) return; /* nobody owns it (any more) */
+		g_variant_get(r, "(s)", &owner);
+		g_variant_unref(r);
+		b = owner;
+	}
+	id = g_strconcat(b, ipath, NULL);
+
+	for (i = 0; i < watched->len; i++)
+		if (!strcmp(g_ptr_array_index(watched, i), id)) break;
+	if (i == watched->len) {
+		g_ptr_array_add(watched, g_strdup(id));
+		g_bus_watch_name_on_connection(bus, b, G_BUS_NAME_WATCHER_FLAGS_NONE, NULL,
+					       watched_vanished, NULL, NULL);
+		watcher_emit("StatusNotifierItemRegistered", id);
+	}
+	item_add(id);
+	g_free(id);
+	g_free(owner);
+}
+
+/* Items that registered with an earlier watcher (pdwmbar restarted, or the
+ * app started before the bar) are told about a new watcher only if they
+ * follow its name, and Chromium based apps such as Electron do not. They
+ * own org.kde.StatusNotifierItem-PID-N names, so look for those and take
+ * each that answers on /StatusNotifierItem. */
+static void scanned_item(GObject *src, GAsyncResult *res, gpointer p)
+{
+	char *name = p;
+	GVariant *r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, NULL);
+
+	if (r) {
+		watch_item(name, "/StatusNotifierItem");
+		g_variant_unref(r);
+	}
+	g_free(name);
+}
+
+static void got_names(GObject *src, GAsyncResult *res, gpointer p)
+{
+	GVariant *r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, NULL);
+	GVariantIter *it;
+	const char *name;
+	(void)p;
+
+	if (!r) return;
+	g_variant_get(r, "(as)", &it);
+	while (g_variant_iter_next(it, "&s", &name)) {
+		if (!g_str_has_prefix(name, "org.kde.StatusNotifierItem-")) continue;
+		g_dbus_connection_call(bus, name, "/StatusNotifierItem", "org.freedesktop.DBus.Properties",
+				       "Get", g_variant_new("(ss)", ITEM_IFACE, "Id"), NULL,
+				       G_DBUS_CALL_FLAGS_NONE, 2000, NULL, scanned_item, g_strdup(name));
+	}
+	g_variant_iter_free(it);
+	g_variant_unref(r);
+}
+
+static void scan_items(void)
+{
+	g_dbus_connection_call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+			       "org.freedesktop.DBus", "ListNames", NULL, G_VARIANT_TYPE("(as)"),
+			       G_DBUS_CALL_FLAGS_NONE, -1, NULL, got_names, NULL);
+}
+
 static void watcher_call(GDBusConnection *c, const char *sender, const char *path,
 			 const char *iface, const char *method, GVariant *params,
 			 GDBusMethodInvocation *inv, gpointer p)
 {
 	const char *service;
-	char *b, *ipath, *id;
-	guint i;
+	char *b, *ipath;
 	(void)c;
 	(void)path;
 	(void)iface;
@@ -386,18 +462,8 @@ static void watcher_call(GDBusConnection *c, const char *sender, const char *pat
 	}
 	g_variant_get(params, "(&s)", &service);
 	split_id(service, sender, &b, &ipath);
-	id = g_strconcat(b, ipath, NULL);
-	for (i = 0; i < watched->len; i++)
-		if (!strcmp(g_ptr_array_index(watched, i), id)) break;
-	if (i == watched->len) {
-		g_ptr_array_add(watched, g_strdup(id));
-		g_bus_watch_name_on_connection(bus, b, G_BUS_NAME_WATCHER_FLAGS_NONE, NULL,
-					       watched_vanished, NULL, NULL);
-		watcher_emit("StatusNotifierItemRegistered", id);
-	}
-	item_add(id);
+	watch_item(b, ipath);
 	g_dbus_method_invocation_return_value(inv, NULL);
-	g_free(id);
 	g_free(b);
 	g_free(ipath);
 }
@@ -486,6 +552,7 @@ static void name_acquired(GDBusConnection *c, const char *name, gpointer p)
 	(void)p;
 	own_watcher = TRUE;
 	watcher_emit("StatusNotifierHostRegistered", NULL);
+	scan_items();
 }
 
 static void name_lost(GDBusConnection *c, const char *name, gpointer p)

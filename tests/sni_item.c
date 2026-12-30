@@ -5,6 +5,7 @@
  */
 #include <gio/gio.h>
 #include <stdio.h>
+#include <unistd.h>
 
 static const char xml[] =
 	"<node>"
@@ -115,6 +116,15 @@ int main(void)
 					  NULL, NULL);
 	g_dbus_connection_register_object(bus, "/MenuBar", info->interfaces[1], &vt, NULL, NULL,
 					  NULL);
+	/* like Chromium and Qt: a well-known name, and no new registration when
+	 * a watcher comes later */
+	{
+		char *name = g_strdup_printf("org.kde.StatusNotifierItem-%d-1", (int)getpid());
+
+		g_bus_own_name_on_connection(bus, name, G_BUS_NAME_OWNER_FLAGS_NONE, NULL, NULL, NULL,
+					     NULL);
+		g_free(name);
+	}
 	g_dbus_connection_call_sync(bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
 				    "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
 				    g_variant_new("(s)", "/StatusNotifierItem"), NULL,

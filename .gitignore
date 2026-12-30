@@ -1,0 +1,5 @@
+pdwmbar
+*.o
+src/resources.c
+tests/test_blockcfg
+tests/sni_item

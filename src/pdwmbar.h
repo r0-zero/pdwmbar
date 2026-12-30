@@ -112,6 +112,7 @@ void x11_make_dock(GtkWindow *win, int x, int y, int w, int h, int strut_top,
 void x11_move(GtkWindow *win, int x, int y, int w, int h);
 GdkPaintable *x11_window_icon(gulong window, int size); /* new ref or NULL */
 gboolean x11_has_compositor(void); /* someone owns _NET_WM_CM_Sn */
+void x11_debug_window(GtkWindow *win, gboolean solid);
 
 /* ---- bars ---- */
 typedef struct Bar Bar;

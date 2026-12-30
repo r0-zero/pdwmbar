@@ -497,7 +497,16 @@ void bar_update_pdwm(Bar *b)
  * follow it instead of looking once */
 static gboolean check_compositor(gpointer win)
 {
-	set_class(win, "solid", !x11_has_compositor());
+	gboolean solid = !x11_has_compositor();
+
+	if (solid != gtk_widget_has_css_class(win, "solid") ||
+	    !g_object_get_data(G_OBJECT(win), "debug-said")) {
+		set_class(win, "solid", solid);
+		if (gtk_widget_get_mapped(win)) {
+			x11_debug_window(GTK_WINDOW(win), solid);
+			g_object_set_data(G_OBJECT(win), "debug-said", GINT_TO_POINTER(1));
+		}
+	}
 	return G_SOURCE_CONTINUE;
 }
 

@@ -146,3 +146,25 @@ gboolean x11_has_compositor(void)
 	a = XInternAtom(dpy, name, False);
 	return XGetSelectionOwner(dpy, a) != None;
 }
+
+/* PDWMBAR_DEBUG=1: say what decides whether the background can be see-through */
+void x11_debug_window(GtkWindow *win, gboolean solid)
+{
+	Display *dpy = xdisplay();
+	XWindowAttributes wa;
+	GskRenderer *r;
+	char name[32];
+	Window w, cm = None;
+
+	if (!g_getenv("PDWMBAR_DEBUG") || !dpy) return;
+	w = xwindow(win);
+	g_snprintf(name, sizeof name, "_NET_WM_CM_S%d", DefaultScreen(dpy));
+	cm = XGetSelectionOwner(dpy, XInternAtom(dpy, name, False));
+	r = gtk_native_get_renderer(GTK_NATIVE(win));
+	if (w != None && XGetWindowAttributes(dpy, w, &wa))
+		g_printerr("pdwmbar: window 0x%lx depth %d visual 0x%lx, compositor %s (0x%lx), "
+			   "solid %s, renderer %s, gtk %u.%u.%u\n",
+			   w, wa.depth, XVisualIDFromVisual(wa.visual), cm ? "yes" : "no", cm,
+			   solid ? "on" : "off", r ? G_OBJECT_TYPE_NAME(r) : "none",
+			   gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version());
+}

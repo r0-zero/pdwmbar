@@ -134,3 +134,15 @@ GdkPaintable *x11_window_icon(gulong window, int size)
 	XFree(p);
 	return tex ? GDK_PAINTABLE(tex) : NULL;
 }
+
+gboolean x11_has_compositor(void)
+{
+	Display *dpy = xdisplay();
+	char name[32];
+	Atom a;
+
+	if (!dpy) return FALSE;
+	g_snprintf(name, sizeof name, "_NET_WM_CM_S%d", DefaultScreen(dpy));
+	a = XInternAtom(dpy, name, False);
+	return XGetSelectionOwner(dpy, a) != None;
+}

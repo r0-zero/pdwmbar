@@ -19,7 +19,7 @@ struct Bar {
 	GtkWidget *profiles;
 	GtkWidget *title_icon, *title_label;
 	gulong title_window;
-	GtkWidget *traybox, *blockbox;
+	GtkWidget *traybox, *snibox, *xholder, *blockbox;
 	GPtrArray *blockw; /* GtkWidget *, one per block */
 };
 
@@ -319,9 +319,18 @@ static void build_right(Bar *b)
 	b->right = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_widget_add_css_class(b->right, "island");
 	gtk_widget_add_css_class(b->right, "right");
+	/* the tray: old X icons (an empty widget that an X window covers) and
+	 * StatusNotifierItem icons */
 	b->traybox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_widget_add_css_class(b->traybox, "tray");
 	gtk_widget_set_visible(b->traybox, FALSE);
+	b->xholder = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	gtk_widget_add_css_class(b->xholder, "xtray");
+	gtk_widget_set_valign(b->xholder, GTK_ALIGN_CENTER);
+	gtk_widget_set_visible(b->xholder, FALSE);
+	b->snibox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	gtk_box_append(GTK_BOX(b->traybox), b->xholder);
+	gtk_box_append(GTK_BOX(b->traybox), b->snibox);
 	b->blockbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_widget_add_css_class(b->blockbox, "blocks");
 	gtk_box_append(GTK_BOX(b->right), b->traybox);
@@ -384,7 +393,7 @@ void bar_update_tray(Bar *b)
 	guint i, n = b->conf->show_tray ? tray_count() : 0;
 	int size = MAX(b->conf->height - 18, 12);
 
-	while ((c = gtk_widget_get_first_child(b->traybox))) gtk_box_remove(GTK_BOX(b->traybox), c);
+	while ((c = gtk_widget_get_first_child(b->snibox))) gtk_box_remove(GTK_BOX(b->snibox), c);
 	for (i = 0; i < n; i++) {
 		TrayItem *it = tray_item(i);
 		GdkPaintable *icon = tray_item_icon(it, size);
@@ -397,10 +406,21 @@ void bar_update_tray(Bar *b)
 		g_object_set_data_full(G_OBJECT(img), "tray-id", g_strdup(tray_item_id(it)), g_free);
 		if (tip && *tip) gtk_widget_set_tooltip_text(img, tip);
 		clickable(b, img, tray_click, TRUE);
-		gtk_box_append(GTK_BOX(b->traybox), img);
+		gtk_box_append(GTK_BOX(b->snibox), img);
 	}
-	gtk_widget_set_visible(b->traybox, n > 0);
+	gtk_widget_set_visible(b->snibox, n > 0);
+	gtk_widget_set_visible(b->traybox, n > 0 || gtk_widget_get_visible(b->xholder));
 	right_visibility(b);
+}
+
+GtkWidget *bar_xtray_holder(Bar *b)
+{
+	return b->xholder;
+}
+
+GtkWindow *bar_window(Bar *b)
+{
+	return GTK_WINDOW(b->win);
 }
 
 void bar_update_profiles(Bar *b)
@@ -473,6 +493,24 @@ void bar_update_pdwm(Bar *b)
 
 /* ---- the window ---- */
 
+/* see-through when a compositor runs; picom often starts after the bar, so
+ * follow it instead of looking once */
+static gboolean check_compositor(gpointer win)
+{
+	set_class(win, "solid", !x11_has_compositor());
+	return G_SOURCE_CONTINUE;
+}
+
+static void follow_compositor(Bar *b)
+{
+	check_compositor(b->win);
+	/* GTK does not notice a compositor that starts later; looking every two
+	 * seconds is one round trip to the X server */
+	g_object_set_data_full(G_OBJECT(b->win), "compositor-watch",
+			       GUINT_TO_POINTER(g_timeout_add_seconds(2, check_compositor, b->win)),
+			       (GDestroyNotify)(void (*)(void))g_source_remove);
+}
+
 static int bar_height(const Conf *c)
 {
 	return c->height + c->margin_top + c->margin_bottom;
@@ -497,8 +535,7 @@ Bar *bar_new(GtkApplication *app, const Conf *c, int x, int y, int w, int h)
 	gtk_window_set_default_size(GTK_WINDOW(b->win), w, bh);
 	gtk_widget_set_size_request(b->win, w, bh);
 	gtk_widget_add_css_class(b->win, "pdwmbar");
-	if (!gdk_display_is_composited(gdk_display_get_default()))
-		gtk_widget_add_css_class(b->win, "solid");
+	follow_compositor(b);
 
 	build_left(b);
 	build_center(b);

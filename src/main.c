@@ -117,6 +117,7 @@ static void make_bars(void)
 	GListModel *mons = gdk_display_get_monitors(gdk_display_get_default());
 	guint i, n = g_list_model_get_n_items(mons);
 
+	xembed_stop();
 	if (bars) g_ptr_array_set_size(bars, 0);
 	else bars = g_ptr_array_new_with_free_func((GDestroyNotify)bar_free);
 	for (i = 0; i < n; i++) {
@@ -128,6 +129,9 @@ static void make_bars(void)
 		g_object_unref(m);
 	}
 	match_monitors();
+	if (conf.show_tray && bars->len)
+		xembed_start(bar_xtray_holder(g_ptr_array_index(bars, 0)),
+			     bar_window(g_ptr_array_index(bars, 0)), MAX(conf.height - 18, 12));
 }
 
 static guint remake_id;

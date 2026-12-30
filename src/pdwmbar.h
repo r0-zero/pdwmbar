@@ -97,6 +97,11 @@ const char *tray_item_tooltip(TrayItem *it);
 void tray_item_click(TrayItem *it, GtkWidget *anchor, int button, double x, double y);
 void tray_item_scroll(TrayItem *it, int delta, gboolean horizontal);
 
+/* ---- old X tray (XEmbed), hosted by the first bar ---- */
+void xembed_start(GtkWidget *holder, GtkWindow *win, int icon_size);
+void xembed_stop(void);
+guint xembed_count(void);
+
 /* ---- profiles (pdwm-layout) ---- */
 GtkWidget *profiles_button_new(const Conf *c);
 void profiles_button_refresh(GtkWidget *button);
@@ -106,6 +111,7 @@ void x11_make_dock(GtkWindow *win, int x, int y, int w, int h, int strut_top,
 		   int strut_x0, int strut_x1);
 void x11_move(GtkWindow *win, int x, int y, int w, int h);
 GdkPaintable *x11_window_icon(gulong window, int size); /* new ref or NULL */
+gboolean x11_has_compositor(void); /* someone owns _NET_WM_CM_Sn */
 
 /* ---- bars ---- */
 typedef struct Bar Bar;
@@ -118,6 +124,8 @@ void bar_update_blocks(Bar *b); /* rebuild the block widgets */
 void bar_update_block(Bar *b, guint i); /* one block's text */
 void bar_update_tray(Bar *b);
 void bar_update_profiles(Bar *b);
+GtkWidget *bar_xtray_holder(Bar *b);
+GtkWindow *bar_window(Bar *b);
 gboolean bar_snapshot_png(Bar *b, const char *path);
 
 /* ---- main ---- */

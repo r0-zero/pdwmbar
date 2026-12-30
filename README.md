@@ -1,0 +1,89 @@
+# pdwmbar
+
+A GTK4 bar for [pdwm](https://github.com/r0-zero/pdwm), in three parts like pdwm's own bar:
+
+- **left:** phyOS logo, tags, layout, workspace profiles, settings
+- **center:** icon and title of the monitor's focused window
+- **right:** tray icons and the status blocks
+
+It runs the same status blocks as dwmblocks, from the same files, so `pOS-make-bar` and the
+physettings bar page keep working. Every block runs on its own, so a slow one (weather, crypto)
+never holds the others back, and there is no 50 character limit any more.
+
+## Build
+
+Arch packages: `gtk4 json-glib libx11` (and `base-devel`).
+
+```sh
+make
+sudo make install          # /usr/bin/pdwmbar
+make test                  # block config parser, no X needed
+make check-x               # runs the bar on Xvfb against a fake pdwm (xorg-server-xvfb, xdotool, xorg-xprop, xorg-xwininfo, imagemagick)
+```
+
+pdwmbar needs a pdwm with external bar support (pdwm's `phyos/pdwmbar` branch or later): pdwm
+then hides its own bar, reserves the space and starts `pdwmbar` instead of `dwmblocks`. With an
+older pdwm both bars would show.
+
+## How it talks to pdwm
+
+pdwmbar is an X11 dock window (`_NET_WM_WINDOW_TYPE_DOCK` with `_NET_WM_STRUT_PARTIAL`), one per
+monitor. Everything it shows comes from pdwm's IPC socket (`$XDG_RUNTIME_DIR/pdwm.sock`): it
+subscribes to the `monitor`, `focus`, `title`, `manage` and `unmanage` events and sends `view`,
+`toggleview`, `shiftview`, `setlayout` and `cyclelayout`. When pdwm restarts, pdwmbar connects again.
+
+## Mouse
+
+| Where | Left | Middle | Right | Wheel |
+| --- | --- | --- | --- | --- |
+| tag | view it | move the focused window there | add/remove it from the view | next/previous tag |
+| layout | next layout | | pick from a list | next/previous |
+| profiles | list: click to restore, the save icon saves over one, or name a new one | | | |
+| block | `BLOCK_BUTTON=1` | `2` | `3` | `4` / `5` |
+| tray icon | activate | secondary | menu | scroll |
+
+## Status blocks
+
+The list is `~/.config/phyos/dwmblocks/dwmblocks.cfg` (`@include "statusbar/<name>.cfg"` lines)
+and is read again when it changes. A block runs every `interval` seconds and when
+`pkill -RTMIN+<signal> pdwmbar` arrives. pdwm sets `STATUSBAR=pdwmbar` for the programs it starts,
+so scripts that run `pkill -RTMIN+N "${STATUSBAR:-dwmblocks}"` work unchanged.
+
+A block may set `critical = N;`: an output like `15%` at or below N turns red. `pOS-battery` gets
+20 when it sets nothing.
+
+## Workspace profiles
+
+The profile button lists `pdwm-layout` profiles (the login one is marked), restores one with a
+click and saves the open windows into a new or an existing profile. It shows the profile you
+used last.
+
+## Tray
+
+GTK4 has no XEmbed, so the old X tray protocol is not supported. pdwmbar is a
+StatusNotifierItem tray (`org.kde.StatusNotifierWatcher`), which nm-applet, Discord, Steam,
+Telegram, KeePassXC, Dropbox and most others speak; right click opens their menu.
+
+## Settings
+
+`~/.config/phyos/pdwmbar/pdwmbar.conf`, see `/usr/share/pdwmbar/pdwmbar.conf`:
+
+```ini
+[bar]
+height=36
+margin-x=12
+margin-top=8
+title=true
+tray=true
+profiles=true
+empty-tags=false
+settings-command=physettings-gtk
+```
+
+The look is CSS. Put your own rules in `~/.config/phyos/pdwmbar/style.css`; they are read again
+when the file changes. The built-in style is in `data/style.css`. Islands are `.island.left`,
+`.island.center` and `.island.right`; blocks are `.block` and `.block-<name>`
+(e.g. `.block-pOS-battery`); tags are `.tag` with `.selected`, `.occupied` and `.urgent`.
+
+With picom running, the space around the islands is see-through. Without a compositor the
+bar is one solid strip.

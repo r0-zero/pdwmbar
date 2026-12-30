@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/org/phyos/pdwmbar">
+    <file>style.css</file>
+    <file>icons/scalable/actions/pdwmbar-gear.svg</file>
+    <file>icons/scalable/actions/pdwmbar-sliders.svg</file>
+    <file>icons/scalable/actions/pdwmbar-hex.svg</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,256 @@
+/*
+ * pdwmbar look: phyOS black, bright blue and red, like ardai and physettings.
+ * Override anything in ~/.config/phyos/pdwmbar/style.css; it is read again
+ * when it changes. Islands: .island.left, .island.center, .island.right.
+ * Blocks: .block and .block-<name> (e.g. .block-pOS-battery), .critical.
+ */
+
+@define-color bar_bg #07090d;
+@define-color island_bg rgba(11, 14, 19, 0.94);
+@define-color island_border rgba(255, 255, 255, 0.07);
+@define-color fg #e8edf3;
+@define-color dim #6b7685;
+@define-color accent #1e90ff;
+@define-color accent_light #4aa8ff;
+@define-color red #ff3b3b;
+@define-color popover_bg #10141b;
+
+window.pdwmbar {
+	background: transparent;
+	font-family: "JetBrains Mono", "Symbols Nerd Font", monospace;
+	font-size: 14px;
+	color: @fg;
+}
+
+/* no compositor: no see-through gaps, one solid strip */
+window.pdwmbar.solid {
+	background: @bar_bg;
+}
+
+.island {
+	background: @island_bg;
+	border: 1px solid @island_border;
+	border-radius: 12px;
+	padding: 0 6px;
+	transition: background 200ms ease;
+}
+
+.island.center {
+	padding: 0 14px;
+}
+
+.island.center.inactive {
+	opacity: 0.55;
+}
+
+/* ---- left ---- */
+
+.logo {
+	margin: 0 8px 0 4px;
+}
+
+.tag {
+	min-width: 28px;
+	margin: 5px 1px;
+	padding: 0 6px;
+	border-radius: 8px;
+	color: @dim;
+	transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.tag.occupied {
+	color: @fg;
+	box-shadow: inset 0 -2px alpha(@accent, 0.55);
+}
+
+.tag.selected {
+	background: @accent;
+	color: #ffffff;
+	box-shadow: none;
+	font-weight: bold;
+}
+
+.tag.urgent {
+	background: @red;
+	color: #ffffff;
+	box-shadow: none;
+}
+
+.tag:hover:not(.selected):not(.urgent) {
+	background: alpha(@accent, 0.18);
+	color: @fg;
+}
+
+.layout {
+	margin: 5px 2px 5px 6px;
+	padding: 0 10px;
+	border-radius: 8px;
+	color: @accent_light;
+	font-weight: bold;
+}
+
+.layout:hover {
+	background: alpha(@accent, 0.18);
+}
+
+menubutton.profiles > button {
+	background: none;
+	border: none;
+	box-shadow: none;
+	min-height: 0;
+	margin: 5px 2px;
+	padding: 0 10px;
+	border-radius: 8px;
+	color: @fg;
+	font: inherit;
+}
+
+menubutton.profiles > button:hover,
+menubutton.profiles > button:checked {
+	background: alpha(@accent, 0.18);
+}
+
+menubutton.profiles .glyph {
+	color: @accent;
+}
+
+/* the settings button: settings-icon = sliders, gear, hex or png */
+.settings {
+	margin: 5px 2px 5px 4px;
+	padding: 0 8px;
+	border-radius: 8px;
+	transition: background 200ms ease;
+}
+
+.settings:hover {
+	background: alpha(@accent, 0.18);
+}
+
+.settings-icon {
+	opacity: 0.9;
+	transition: opacity 200ms ease, transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings:hover .settings-icon {
+	opacity: 1;
+}
+
+/* the gear turns a tooth, the hex a sixth, when the pointer is on them */
+.settings.icon-gear:hover .settings-icon {
+	transform: rotate(45deg);
+}
+
+.settings.icon-hex:hover .settings-icon {
+	transform: rotate(60deg);
+}
+
+/* ---- center ---- */
+
+.title {
+	color: @fg;
+}
+
+/* ---- right ---- */
+
+.tray-item {
+	margin: 0 5px;
+	opacity: 0.9;
+}
+
+.tray-item:hover {
+	opacity: 1;
+}
+
+.tray {
+	margin-right: 4px;
+	padding-right: 6px;
+	border-right: 1px solid @island_border;
+}
+
+.block {
+	margin: 5px 2px;
+	padding: 0 10px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.035);
+	color: @fg;
+	transition: background 150ms ease;
+}
+
+.block:hover {
+	background: alpha(@accent, 0.18);
+}
+
+.block.critical {
+	background: @red;
+	color: #ffffff;
+}
+
+/* ---- popovers ---- */
+
+popover.pdwmbar-popover > contents {
+	background: @popover_bg;
+	border: 1px solid @island_border;
+	border-radius: 12px;
+	color: @fg;
+	padding: 8px;
+	font-family: "JetBrains Mono", "Symbols Nerd Font", monospace;
+}
+
+popover.pdwmbar-menu > contents {
+	background: @popover_bg;
+	border: 1px solid @island_border;
+	border-radius: 12px;
+	color: @fg;
+}
+
+.popover-title {
+	font-weight: bold;
+	color: @accent_light;
+	margin: 2px 4px 4px 4px;
+}
+
+.profiles-box {
+	min-width: 260px;
+}
+
+.profile-row,
+.layout-row {
+	border-radius: 8px;
+	padding: 4px 8px;
+}
+
+.profile-row.current label:first-child,
+.layout-row.current {
+	color: @accent;
+	font-weight: bold;
+}
+
+.profile-login {
+	font-size: 11px;
+	color: @accent_light;
+	background: alpha(@accent, 0.15);
+	border-radius: 6px;
+	padding: 1px 6px;
+}
+
+.profile-new entry {
+	background: #0b0e13;
+	border: 1px solid @island_border;
+	border-radius: 8px;
+	color: @fg;
+}
+
+.profile-new button.suggested-action {
+	background: @accent;
+	color: #ffffff;
+	border-radius: 8px;
+}
+
+.profile-status {
+	color: @dim;
+	margin: 0 4px;
+}
+
+.profile-status.error {
+	color: #ff5a5a;
+}

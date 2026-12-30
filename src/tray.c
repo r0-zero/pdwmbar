@@ -164,8 +164,9 @@ GdkPaintable *tray_item_icon(TrayItem *it, int size)
 	GtkIconPaintable *ip;
 
 	if (it->icon_name && *it->icon_name) {
+		/* a regular file only: a FIFO or device would block the bar's main loop */
 		if (g_path_is_absolute(it->icon_name) &&
-		    g_file_test(it->icon_name, G_FILE_TEST_EXISTS)) {
+		    g_file_test(it->icon_name, G_FILE_TEST_IS_REGULAR)) {
 			GFile *f = g_file_new_for_path(it->icon_name);
 			GdkTexture *t = gdk_texture_new_from_file(f, NULL);
 
@@ -216,6 +217,24 @@ static char *dup_str(GVariant *dict, const char *key)
 	return NULL;
 }
 
+/* adds an item's icon folder once; adding it on every refresh grew the list and reloaded
+ * the theme each time */
+static void add_theme_path(const char *path)
+{
+	GtkIconTheme *theme = gtk_icon_theme_get_for_display(gdk_display_get_default());
+	char **have = gtk_icon_theme_get_search_path(theme);
+	gboolean found = FALSE;
+
+	for (int i = 0; have && have[i]; i++)
+		if (!strcmp(have[i], path)) {
+			found = TRUE;
+			break;
+		}
+	g_strfreev(have);
+	if (!found)
+		gtk_icon_theme_add_search_path(theme, path);
+}
+
 static void got_props(GObject *src, GAsyncResult *res, gpointer p)
 {
 	GVariant *r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(src), res, NULL);
@@ -258,11 +277,8 @@ static void got_props(GObject *src, GAsyncResult *res, gpointer p)
 		else it->tooltip = g_strdup(*t ? t : body);
 		g_variant_unref(v);
 	}
-	if (it->theme_path && *it->theme_path) {
-		GtkIconTheme *theme = gtk_icon_theme_get_for_display(gdk_display_get_default());
-
-		gtk_icon_theme_add_search_path(theme, it->theme_path);
-	}
+	if (it->theme_path && *it->theme_path)
+		add_theme_path(it->theme_path);
 	g_variant_unref(dict);
 	g_variant_unref(r);
 	pdwmbar_tray_changed();
@@ -651,14 +667,23 @@ static void menu_activate(GSimpleAction *act, GVariant *param, gpointer p)
 			       NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
 }
 
-static void build_menu(GMenu *menu, GVariant *layout, GSimpleActionGroup *group,
-		       const MenuReq *req)
+/* one dbusmenu node: (id, properties, children) */
+#define MENU_NODE_TYPE G_VARIANT_TYPE("(ia{sv}av)")
+/* deeper menus than this are cut; a hostile app can't recurse the bar off its stack */
+#define MENU_MAX_DEPTH 16
+
+static void build_menu_at(GMenu *menu, GVariant *layout, GSimpleActionGroup *group,
+			  const MenuReq *req, int depth)
 {
 	GVariantIter it;
 	GVariant *child, *props, *kids;
 	gint32 id;
-	GMenu *section = g_menu_new();
+	GMenu *section;
 
+	/* the layout comes from another program: check every node before reading it */
+	if (depth > MENU_MAX_DEPTH || !g_variant_is_of_type(layout, MENU_NODE_TYPE))
+		return;
+	section = g_menu_new();
 	g_variant_get_child(layout, 2, "@av", &kids);
 	g_variant_iter_init(&it, kids);
 	while (g_variant_iter_next(&it, "v", &child)) {
@@ -671,6 +696,10 @@ static void build_menu(GMenu *menu, GVariant *layout, GSimpleActionGroup *group,
 		GSimpleAction *act;
 		MenuAct *ma;
 
+		if (!g_variant_is_of_type(child, MENU_NODE_TYPE)) {
+			g_variant_unref(child);
+			continue;
+		}
 		g_variant_get_child(child, 0, "i", &id);
 		props = g_variant_get_child_value(child, 1);
 		g_variant_lookup(props, "label", "&s", &label);
@@ -694,7 +723,7 @@ static void build_menu(GMenu *menu, GVariant *layout, GSimpleActionGroup *group,
 		if (g_variant_n_children(sub)) {
 			GMenu *submenu = g_menu_new();
 
-			build_menu(submenu, child, group, req);
+			build_menu_at(submenu, child, group, req, depth + 1);
 			g_menu_append_submenu(section, text, G_MENU_MODEL(submenu));
 			g_object_unref(submenu);
 		} else {
@@ -732,6 +761,12 @@ next:
 		g_menu_append_section(menu, NULL, G_MENU_MODEL(section));
 	g_object_unref(section);
 	g_variant_unref(kids);
+}
+
+static void build_menu(GMenu *menu, GVariant *layout, GSimpleActionGroup *group,
+		       const MenuReq *req)
+{
+	build_menu_at(menu, layout, group, req, 0);
 }
 
 static void popover_closed(GtkPopover *po, gpointer p)

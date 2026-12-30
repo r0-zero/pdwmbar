@@ -31,11 +31,15 @@ pdwmbar: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) $(BAR_LIBS)
 
 # unit tests, no X needed
-test: tests/test_blockcfg
+test: tests/test_blockcfg tests/test_traymenu
 	./tests/test_blockcfg
+	./tests/test_traymenu
 
 tests/test_blockcfg: tests/test_blockcfg.c src/blockcfg.c src/blockcfg.h
 	$(CC) -std=gnu11 -Wall -Wextra -g -Isrc -o $@ tests/test_blockcfg.c src/blockcfg.c
+
+tests/test_traymenu: tests/test_traymenu.c src/tray.c src/pdwmbar.h
+	$(CC) $(BAR_CFLAGS) $(CFLAGS) -Isrc -o $@ tests/test_traymenu.c $(BAR_LIBS)
 
 # runs pdwmbar on a virtual screen against a fake pdwm (needs Xvfb, xprop,
 # xdotool, python3 and dbus-run-session)

@@ -12,7 +12,7 @@ BAR_CFLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DVERSION=\"$(VERSIO
 BAR_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS))
 
 SRC = src/main.c src/bar.c src/ipc.c src/blocks.c src/blockcfg.c src/tray.c \
-      src/profiles.c src/conf.c src/x11.c
+      src/profiles.c src/conf.c src/x11.c src/xembed.c
 OBJ = $(SRC:.c=.o) src/resources.o
 
 all: pdwmbar
@@ -42,6 +42,9 @@ tests/test_blockcfg: tests/test_blockcfg.c src/blockcfg.c src/blockcfg.h
 check-x: pdwmbar tests/sni_item
 	SNI_ITEM=./tests/sni_item sh tests/test_xvfb.sh ./pdwmbar
 
+tests/xembed_icon: tests/xembed_icon.c
+	$(CC) -std=gnu11 -Wall -g -o $@ $< $(shell $(PKG_CONFIG) --cflags --libs x11)
+
 tests/sni_item: tests/sni_item.c
 	$(CC) -std=gnu11 -Wall -Wno-unused-parameter -g -o $@ $< $(shell $(PKG_CONFIG) --cflags --libs gio-2.0)
 
@@ -56,6 +59,6 @@ uninstall:
 	rm -rf $(DESTDIR)$(PREFIX)/share/pdwmbar $(DESTDIR)$(PREFIX)/share/doc/pdwmbar
 
 clean:
-	rm -f pdwmbar src/*.o src/resources.c tests/test_blockcfg tests/sni_item
+	rm -f pdwmbar src/*.o src/resources.c tests/test_blockcfg tests/sni_item tests/xembed_icon
 
 .PHONY: all test check-x install uninstall clean

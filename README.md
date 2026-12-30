@@ -60,9 +60,14 @@ used last.
 
 ## Tray
 
-GTK4 has no XEmbed, so the old X tray protocol is not supported. pdwmbar is a
-StatusNotifierItem tray (`org.kde.StatusNotifierWatcher`), which nm-applet, Discord, Steam,
-Telegram, KeePassXC, Dropbox and most others speak; right click opens their menu.
+Both kinds of tray icons show in the right island:
+
+- **StatusNotifierItem** (Telegram, Discord, Steam, KeePassXC...): pdwmbar is the
+  `org.kde.StatusNotifierWatcher`; right click opens their menu.
+- **The old X tray** (XEmbed: nm-applet, pasystray, blueman, anything with GtkStatusIcon):
+  GTK4 cannot embed X windows, so pdwmbar owns `_NET_SYSTEM_TRAY_S0` itself and holds the icons in
+  a small X window over its tray. Only the first monitor's bar has them. pdwm hands its tray over
+  while pdwmbar runs and takes the icons back when pdwmbar goes away.
 
 ## Settings
 
@@ -86,4 +91,5 @@ when the file changes. The built-in style is in `data/style.css`. Islands are `.
 (e.g. `.block-pOS-battery`); tags are `.tag` with `.selected`, `.occupied` and `.urgent`.
 
 With picom running, the space around the islands is see-through. Without a compositor the
-bar is one solid strip.
+bar is one solid strip. pdwmbar looks for the compositor every two seconds, so picom may start
+after it.

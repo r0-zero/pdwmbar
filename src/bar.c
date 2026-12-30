@@ -511,7 +511,7 @@ static gboolean update_shape(gpointer p)
 	int i, n = 0, scale = gtk_widget_get_scale_factor(b->win);
 
 	b->shape_id = 0;
-	if (!gtk_widget_get_realized(b->win)) return G_SOURCE_REMOVE;
+	if (!gtk_widget_get_mapped(b->win)) return G_SOURCE_REMOVE;
 	if (!gtk_widget_has_css_class(b->win, "solid")) {
 		if (b->nshape >= 0) x11_shape(GTK_WINDOW(b->win), NULL, 0, 0);
 		b->nshape = -1;
@@ -521,7 +521,8 @@ static gboolean update_shape(gpointer p)
 		graphene_rect_t g;
 
 		if (!gtk_widget_get_visible(isl[i]) || !gtk_widget_get_child_visible(isl[i]) ||
-		    !gtk_widget_compute_bounds(isl[i], b->win, &g) || g.size.width < 1)
+		    !gtk_widget_compute_bounds(isl[i], b->win, &g) || g.size.width < 1 ||
+		    g.origin.x < 0 || g.origin.y < 0 || g.size.height < b->conf->height / 2)
 			continue;
 		r[n].x = (int)(g.origin.x * scale);
 		r[n].y = (int)(g.origin.y * scale);

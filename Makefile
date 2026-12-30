@@ -9,7 +9,7 @@ CFLAGS ?= -O2 -g
 # kept apart from CFLAGS so "make CFLAGS=..." (makepkg, sanitizers) still works
 BAR_CFLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DVERSION=\"$(VERSION)\" \
 	     $(shell $(PKG_CONFIG) --cflags $(PKGS))
-BAR_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS))
+BAR_LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 
 SRC = src/main.c src/bar.c src/ipc.c src/blocks.c src/blockcfg.c src/tray.c \
       src/profiles.c src/conf.c src/x11.c src/xembed.c

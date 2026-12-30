@@ -4,6 +4,8 @@
  */
 #include "pdwmbar.h"
 
+#include <math.h>
+
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/shape.h>
@@ -192,16 +194,22 @@ void x11_shape(GtkWindow *win, const GdkRectangle *r, int n, int radius)
 	XSetForeground(dpy, gc, 1);
 	for (i = 0; i < n; i++) {
 		int x = r[i].x, y = r[i].y, rw = r[i].width, rh = r[i].height;
-		int rad = MIN(radius, MIN(rw, rh) / 2), d = 2 * rad;
+		double rad = MIN(radius, MIN(rw, rh) / 2);
+		int j;
 
 		if (rw <= 0 || rh <= 0) continue;
-		XFillRectangle(dpy, mask, gc, x + rad, y, rw - d, rh);
-		XFillRectangle(dpy, mask, gc, x, y + rad, rw, rh - d);
-		if (rad <= 0) continue;
-		XFillArc(dpy, mask, gc, x, y, d, d, 0, 360 * 64);
-		XFillArc(dpy, mask, gc, x + rw - d - 1, y, d, d, 0, 360 * 64);
-		XFillArc(dpy, mask, gc, x, y + rh - d - 1, d, d, 0, 360 * 64);
-		XFillArc(dpy, mask, gc, x + rw - d - 1, y + rh - d - 1, d, d, 0, 360 * 64);
+		/* one row at a time: a pixel is kept when its centre is inside the
+		 * rounded rectangle, the same edge GTK's antialiasing is centred on */
+		for (j = 0; j < rh; j++) {
+			double yc = j + 0.5, dy = 0;
+			int inset = 0;
+
+			if (yc < rad) dy = rad - yc;
+			else if (yc > rh - rad) dy = yc - (rh - rad);
+			if (dy > 0) inset = (int)ceil(rad - sqrt(rad * rad - dy * dy) - 0.5);
+			if (rw - 2 * inset > 0)
+				XFillRectangle(dpy, mask, gc, x + inset, y + j, rw - 2 * inset, 1);
+		}
 	}
 	XShapeCombineMask(dpy, w, ShapeBounding, 0, 0, mask, ShapeSet);
 	XFreeGC(dpy, gc);

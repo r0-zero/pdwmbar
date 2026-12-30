@@ -29,6 +29,7 @@ typedef struct {
 	gboolean show_empty_tags; /* also tags with no window, like a pager */
 	char *icon_dir; /* pdwm's png icons: 0.png logo, 1.png settings */
 	char *settings_command;
+	char *settings_icon; /* gear, sliders, hex, or png (pdwm's 1.png) */
 	char *logo_command; /* empty: the logo does nothing */
 	char *blocks_path; /* dwmblocks.cfg */
 	char *css_path; /* user style sheet, loaded after the built-in one */

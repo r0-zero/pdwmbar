@@ -236,8 +236,25 @@ static void build_left(Bar *b)
 		b->profiles = profiles_button_new(b->conf);
 		gtk_box_append(GTK_BOX(b->left), b->profiles);
 	}
-	if ((settings = icon_from_dir(b->conf, "1.png", isz))) {
+	if (strcmp(b->conf->settings_icon, "png")) {
+		char *name = g_strdup_printf("pdwmbar-%s", b->conf->settings_icon);
+		GtkWidget *img = gtk_image_new_from_icon_name(name);
+
+		/* the box draws the hover pill, the image inside it turns */
+		gtk_image_set_pixel_size(GTK_IMAGE(img), MAX(b->conf->height - 16, 12));
+		gtk_widget_add_css_class(img, "settings-icon");
+		settings = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+		gtk_box_append(GTK_BOX(settings), img);
+		g_free(name);
+	} else {
+		settings = icon_from_dir(b->conf, "1.png", isz);
+	}
+	if (settings) {
+		char *cls = g_strconcat("icon-", b->conf->settings_icon, NULL);
+
 		gtk_widget_add_css_class(settings, "settings");
+		gtk_widget_add_css_class(settings, cls);
+		g_free(cls);
 		gtk_widget_set_tooltip_text(settings, "phyOS settings");
 		clickable(b, settings, settings_click, FALSE);
 		gtk_box_append(GTK_BOX(b->left), settings);

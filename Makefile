@@ -20,7 +20,7 @@ all: pdwmbar
 %.o: %.c
 	$(CC) $(BAR_CFLAGS) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-src/resources.c: data/pdwmbar.gresource.xml data/style.css
+src/resources.c: data/pdwmbar.gresource.xml data/style.css $(wildcard data/icons/scalable/actions/*.svg)
 	glib-compile-resources --sourcedir=data --generate-source --target=$@ $<
 
 $(OBJ): src/pdwmbar.h

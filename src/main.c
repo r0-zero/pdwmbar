@@ -75,6 +75,7 @@ static void load_css(void)
 	GFile *f;
 
 	gtk_css_provider_load_from_resource(p, "/org/phyos/pdwmbar/style.css");
+	gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(d), "/org/phyos/pdwmbar/icons");
 	gtk_style_context_add_provider_for_display(d, GTK_STYLE_PROVIDER(p),
 						   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 	g_object_unref(p);

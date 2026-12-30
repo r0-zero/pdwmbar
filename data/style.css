@@ -114,13 +114,34 @@ menubutton.profiles .glyph {
 	color: @accent;
 }
 
+/* the settings button: settings-icon = sliders, gear, hex or png */
 .settings {
-	margin: 0 4px 0 6px;
-	opacity: 0.85;
+	margin: 5px 2px 5px 4px;
+	padding: 0 8px;
+	border-radius: 8px;
+	transition: background 200ms ease;
 }
 
 .settings:hover {
+	background: alpha(@accent, 0.18);
+}
+
+.settings-icon {
+	opacity: 0.9;
+	transition: opacity 200ms ease, transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings:hover .settings-icon {
 	opacity: 1;
+}
+
+/* the gear turns a tooth, the hex a sixth, when the pointer is on them */
+.settings.icon-gear:hover .settings-icon {
+	transform: rotate(45deg);
+}
+
+.settings.icon-hex:hover .settings-icon {
+	transform: rotate(60deg);
 }
 
 /* ---- center ---- */

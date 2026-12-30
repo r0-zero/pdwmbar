@@ -79,6 +79,7 @@ void conf_load(Conf *c)
 	c->settings_command = get_str(kf, "settings-command", settings);
 	g_free(settings);
 	c->logo_command = get_str(kf, "logo-command", "");
+	c->settings_icon = get_str(kf, "settings-icon", "sliders");
 	blocks = blockcfg_default_path();
 	c->blocks_path = get_str(kf, "blocks", blocks ? blocks : "");
 	free(blocks);
@@ -97,6 +98,7 @@ void conf_free(Conf *c)
 	g_free(c->icon_dir);
 	g_free(c->settings_command);
 	g_free(c->logo_command);
+	g_free(c->settings_icon);
 	g_free(c->blocks_path);
 	g_free(c->css_path);
 	g_free(c->config_dir);

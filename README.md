@@ -39,7 +39,7 @@ subscribes to the `monitor`, `focus`, `title`, `manage` and `unmanage` events an
 | --- | --- | --- | --- | --- |
 | tag | view it | move the focused window there | add/remove it from the view | next/previous tag |
 | layout | next layout | | pick from a list | next/previous |
-| profiles | list: click to restore, the save icon saves over one, or name a new one | | | |
+| profiles | list: click to restore; a row's icons save over, rename or delete it; or name a new one | | | |
 | block | `BLOCK_BUTTON=1` | `2` | `3` | `4` / `5` |
 | tray icon | activate | secondary | menu | scroll |
 
@@ -64,8 +64,9 @@ A block may set `critical = N;`: an output like `15%` at or below N turns red. `
 ## Workspace profiles
 
 The profile button lists `pdwm-layout` profiles (the login one is marked), restores one with a
-click and saves the open windows into a new or an existing profile. It shows the profile you
-used last.
+click and saves the open windows into a new or an existing profile. Each row's pencil renames
+the profile in place (Enter saves, Escape cancels) and its trash icon deletes it after asking. It
+shows the profile you used last.
 
 ## Tray
 

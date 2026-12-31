@@ -249,6 +249,28 @@ popover.pdwmbar-menu > contents {
 	border-radius: 8px;
 }
 
+.profile-delete:hover {
+	color: #ff5a5a;
+}
+
+.profile-ask {
+	color: @fg;
+	margin-left: 4px;
+}
+
+button.destructive-action {
+	background: #ff2d3d;
+	color: #ffffff;
+	border-radius: 8px;
+}
+
+.profile-rename {
+	background: #0b0e13;
+	border: 1px solid @accent;
+	border-radius: 8px;
+	color: @fg;
+}
+
 .profile-status {
 	color: @dim;
 	margin: 0 4px;

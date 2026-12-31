@@ -55,7 +55,9 @@ window.pdwmbar.solid {
 	padding: 0 6px;
 	border-radius: 8px;
 	color: @dim;
-	transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+	/* No transition here: a tag switch must repaint the old and the new tag
+	 * at once. A fade lets the old tag stay lit while the new one lights up,
+	 * which reads as a flicker. Only the hover highlight fades in. */
 }
 
 .tag.occupied {
@@ -79,6 +81,7 @@ window.pdwmbar.solid {
 .tag:hover:not(.selected):not(.urgent) {
 	background: alpha(@accent, 0.18);
 	color: @fg;
+	transition: background 150ms ease, color 150ms ease;
 }
 
 .layout {

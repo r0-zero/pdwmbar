@@ -4,3 +4,4 @@ src/resources.c
 tests/test_blockcfg
 tests/sni_item
 tests/xembed_icon
+tests/test_traymenu

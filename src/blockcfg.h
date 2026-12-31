@@ -15,6 +15,8 @@
  * like "25%" at or below N gets the critical style. pOS-battery gets 20 when
  * it sets nothing. "audio = 1;" runs a block again when the volume or mute of
  * the default sound output changes; pOS-volume gets it when it sets nothing.
+ * An @include that is not in the user's folder is read from the block files
+ * phyOS ships, /usr/share/phyos/dwmblocks (PHYOS_DWMBLOCKS_SYSTEM_DIR).
  *
  * No GTK in here, so the tests can use it on its own.
  */

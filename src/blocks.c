@@ -5,8 +5,9 @@
  * Same contract as dwmblocks: a block's command prints a line; it runs every
  * "interval" seconds, when SIGRTMIN+"signal" arrives (pkill -RTMIN+N pdwmbar),
  * and on a click with BLOCK_BUTTON set (1 left, 2 middle, 3 right, 4/5 wheel),
- * after which it runs again to show the new state. dwmblocks.cfg is watched
- * and read again when it changes.
+ * after which it runs again to show the new state. Blocks with "audio" set
+ * (pOS-volume by default) also run when the default sound output's volume or
+ * mute changes. dwmblocks.cfg is watched and read again when it changes.
  */
 #include "pdwmbar.h"
 
@@ -293,6 +294,16 @@ static void setup_signals(void)
 		sigaction(SIGRTMIN + n, &sa, NULL);
 }
 
+/* ---- volume changes ---- */
+
+static void on_audio(void)
+{
+	guint i;
+
+	for (i = 0; i < blocks_count(); i++)
+		if (nth(i)->def.audio) block_refresh(nth(i));
+}
+
 /* ---- config ---- */
 
 static void load(void)
@@ -379,4 +390,5 @@ void blocks_start(const Conf *c)
 		g_free(dir);
 	}
 	g_timeout_add_seconds(1, tick, NULL);
+	if (c->audio_watch) audio_watch_start(on_audio);
 }

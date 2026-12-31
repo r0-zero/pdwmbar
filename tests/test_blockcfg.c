@@ -81,6 +81,25 @@ int main(void)
 	}
 	blockcfg_free(&l);
 
+	/* audio: pOS-volume follows volume changes unless it says no */
+	put(sub, "pOS-volume.cfg", "{ cmd = \"pOS-volume\"; interval = 0; signal = 10; }");
+	put(dir, "dwmblocks.cfg",
+	    "blocks = ( @include \"statusbar/pOS-volume.cfg\",\n"
+	    "  { cmd = \"/usr/local/bin/pOS-volume\"; audio = false; },\n"
+	    "  { cmd = \"my-volume\"; audio = true; },\n"
+	    "  { cmd = \"my-mic\"; audio = 1; signal = 4; },\n"
+	    "  { cmd = \"pOS-clock\"; } );");
+	CHECK(blockcfg_load(&l, cfg) == 0);
+	CHECK(l.n == 5);
+	if (l.n == 5) {
+		CHECK(l.v[0].audio == 1 && l.v[0].signal == 10);
+		CHECK(l.v[1].audio == 0);
+		CHECK(l.v[2].audio == 1);
+		CHECK(l.v[3].audio == 1 && l.v[3].signal == 4);
+		CHECK(l.v[4].audio == 0);
+	}
+	blockcfg_free(&l);
+
 	/* broken files */
 	put(dir, "dwmblocks.cfg", "blocks = ( { cmd = \"x\"; ");
 	CHECK(blockcfg_load(&l, cfg) < 0 && l.error);

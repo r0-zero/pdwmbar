@@ -74,6 +74,7 @@ void conf_load(Conf *c)
 	c->show_tray = get_bool(kf, "tray", TRUE);
 	c->show_profiles = get_bool(kf, "profiles", TRUE);
 	c->show_empty_tags = get_bool(kf, "empty-tags", FALSE);
+	c->audio_watch = get_bool(kf, "audio-watch", TRUE);
 	c->icon_dir = get_str(kf, "icon-dir", "/usr/share/phyos/dwm/icons");
 	settings = default_settings_command();
 	c->settings_command = get_str(kf, "settings-command", settings);

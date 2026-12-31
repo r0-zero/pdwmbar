@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAX_DEPTH 4
 
@@ -175,11 +176,31 @@ static char *cmd_name(const char *cmd)
 static int parse_value_list(Lexer *lx, char close);
 static int parse_include(Lexer *lx);
 
-/* { cmd = "..."; interval = N; signal = N; critical = N; } after the '{' */
+/* true, false or a number, for settings like "audio" */
+static int lex_flag(Lexer *lx, int *out)
+{
+	char word[8];
+
+	if (*lx->p == '-' || isdigit((unsigned char)*lx->p)) {
+		char *end;
+
+		*out = strtol(lx->p, &end, 0) != 0;
+		lx->p = end;
+		if (*lx->p == 'L') lx->p++;
+		return 0;
+	}
+	if (lex_ident(lx, word, sizeof word) < 0) return -1;
+	if (!strcasecmp(word, "true")) *out = 1;
+	else if (!strcasecmp(word, "false")) *out = 0;
+	else return -1;
+	return 0;
+}
+
+/* { cmd = "..."; interval = N; signal = N; critical = N; audio = 1; } after the '{' */
 static int parse_group(Lexer *lx, const char *name)
 {
-	BlockDef b = { NULL, NULL, 0, 0, -1 };
-	int have_cmd = 0, have_crit = 0;
+	BlockDef b = { NULL, NULL, 0, 0, -1, 0 };
+	int have_cmd = 0, have_crit = 0, have_audio = 0;
 	char key[32];
 
 	for (;;) {
@@ -201,7 +222,9 @@ static int parse_group(Lexer *lx, const char *name)
 		}
 		lx->p++;
 		skip_space(lx);
-		if (*lx->p == '"') {
+		if (!strcmp(key, "audio") && lex_flag(lx, &b.audio) == 0) {
+			have_audio = 1;
+		} else if (*lx->p == '"') {
 			char *s = lex_string(lx);
 
 			if (!s) {
@@ -242,6 +265,12 @@ static int parse_group(Lexer *lx, const char *name)
 	}
 	b.name = name ? xstrdup(name) : cmd_name(b.cmd);
 	if (!have_crit && !strcmp(b.name, "pOS-battery")) b.critical = 20;
+	if (!have_audio) {
+		char *cmd = cmd_name(b.cmd);
+
+		b.audio = !strcmp(b.name, "pOS-volume") || !strcmp(cmd, "pOS-volume");
+		free(cmd);
+	}
 	if (!(lx->out->v = realloc(lx->out->v, (lx->out->n + 1) * sizeof(BlockDef))))
 		abort();
 	lx->out->v[lx->out->n++] = b;

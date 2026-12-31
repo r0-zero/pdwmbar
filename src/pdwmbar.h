@@ -32,6 +32,7 @@ typedef struct {
 	char *settings_icon; /* gear, sliders, hex, or png (pdwm's 1.png) */
 	char *logo_command; /* empty: the logo does nothing */
 	char *blocks_path; /* dwmblocks.cfg */
+	gboolean audio_watch; /* refresh audio blocks when the volume changes */
 	char *css_path; /* user style sheet, loaded after the built-in one */
 	char *config_dir; /* ~/.config/phyos/pdwmbar */
 } Conf;
@@ -85,6 +86,10 @@ const char *blocks_text(guint i);
 const char *blocks_name(guint i);
 gboolean blocks_critical(guint i);
 void blocks_click(guint i, int button);
+
+/* ---- volume changes (pactl subscribe) ---- */
+typedef void (*AudioChanged)(void);
+void audio_watch_start(AudioChanged cb); /* cb when default sink, volume or mute change */
 
 /* ---- tray ---- */
 typedef struct TrayItem TrayItem;

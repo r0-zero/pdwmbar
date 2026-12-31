@@ -13,7 +13,8 @@
  * (#, //, C style), "key = value;" with string and integer values, lists,
  * groups and @include lines. Blocks may also set "critical = N;": an output
  * like "25%" at or below N gets the critical style. pOS-battery gets 20 when
- * it sets nothing.
+ * it sets nothing. "audio = 1;" runs a block again when the volume or mute of
+ * the default sound output changes; pOS-volume gets it when it sets nothing.
  *
  * No GTK in here, so the tests can use it on its own.
  */
@@ -30,6 +31,7 @@ typedef struct {
 	int interval; /* seconds, 0 = only on signal or click */
 	int signal; /* SIGRTMIN + signal refreshes the block, 0 = none */
 	int critical; /* percent threshold for the critical style, -1 = none */
+	int audio; /* 1: refresh when the default output's volume or mute changes */
 } BlockDef;
 
 typedef struct {

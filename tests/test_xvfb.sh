@@ -50,6 +50,27 @@ cat > "$T/bin/pOS-battery" <<EOF
 #!/bin/sh
 cat "$T/battery" 2>/dev/null || echo "15%"
 EOF
+# a fake pactl: "subscribe" prints what the test writes to pa-events, the
+# get-* commands print the state in pa-sink, pa-volume and pa-mute
+touch "$T/pa-events"
+echo test-sink > "$T/pa-sink"
+echo "Volume: front-left: 32768 /  50% / -18.06 dB" > "$T/pa-volume"
+echo "Mute: no" > "$T/pa-mute"
+cat > "$T/bin/pactl" <<EOF
+#!/bin/sh
+case "\$1" in
+subscribe) echo started >> "$T/pa-subscribes"; exec tail -n0 -F "$T/pa-events" 2>/dev/null ;;
+get-default-sink) cat "$T/pa-sink" ;;
+get-sink-volume) cat "$T/pa-volume" ;;
+get-sink-mute) cat "$T/pa-mute" ;;
+*) exit 1 ;;
+esac
+EOF
+cat > "$T/bin/pOS-volume" <<EOF
+#!/bin/sh
+echo run >> "$T/volume-runs"
+sed 's/.* \\([0-9]*%\\).*/\\1/' "$T/pa-volume"
+EOF
 cat > "$T/bin/pdwm-layout" <<'EOF'
 #!/bin/sh
 case "$1" in
@@ -216,6 +237,50 @@ printf 'blocks = ( @include "statusbar/pOS-clock.cfg", { cmd = "pOS-mark"; inter
 	> "$T/config/phyos/dwmblocks/dwmblocks.cfg"
 sleep 1.5
 [ -e "$T/mark-ran" ] && ok "a new block runs after dwmblocks.cfg changes" || bad "config not reloaded"
+
+# the volume block follows the sound server without a signal or a click
+printf '{ cmd = "pOS-volume"; interval = 0; signal = 10; }\n' > "$T/config/phyos/dwmblocks/statusbar/pOS-volume.cfg"
+printf 'blocks = ( @include "statusbar/pOS-clock.cfg", @include "statusbar/pOS-volume.cfg" );\n' \
+	> "$T/config/phyos/dwmblocks/dwmblocks.cfg"
+sleep 1.5
+runs() { wc -l < "$T/volume-runs" 2>/dev/null || echo 0; }
+[ "$(runs)" -ge 1 ] && ok "the volume block runs" || bad "the volume block did not run"
+[ -s "$T/pa-subscribes" ] && ok "pdwmbar listens to sound server events" || bad "no pactl subscribe"
+n=$(runs)
+echo "Volume: front-left: 45875 /  70% / -9.29 dB" > "$T/pa-volume"
+echo "Event 'change' on sink #1" >> "$T/pa-events"
+sleep 0.8
+[ "$(runs)" -gt "$n" ] && ok "a volume change refreshes the volume block" ||
+	bad "volume change did not refresh the block"
+n=$(runs)
+# a sink that only goes idle, and a program's own stream: nothing to show
+echo "Event 'change' on sink #1" >> "$T/pa-events"
+echo "Event 'new' on sink-input #7" >> "$T/pa-events"
+echo "Event 'change' on sink-input #7" >> "$T/pa-events"
+sleep 0.8
+[ "$(runs)" = "$n" ] && ok "events that change nothing do not run the block" ||
+	bad "the block ran without a volume change ($n -> $(runs))"
+echo "Mute: yes" > "$T/pa-mute"
+echo "Event 'change' on sink #1" >> "$T/pa-events"
+sleep 0.8
+[ "$(runs)" -gt "$n" ] && ok "muting refreshes the volume block" || bad "mute did not refresh the block"
+n=$(runs)
+# another default output (headphones): a server event
+echo headphones > "$T/pa-sink"
+echo "Event 'change' on server #-1" >> "$T/pa-events"
+sleep 0.8
+[ "$(runs)" -gt "$n" ] && ok "a new default output refreshes the volume block" ||
+	bad "default sink change did not refresh the block"
+# the sound server goes away and comes back: pdwmbar listens again
+pkill -f "tail -n0 -F $T/pa-events"
+sleep 2
+[ "$(wc -l < "$T/pa-subscribes")" -ge 2 ] && ok "listens again after the sound server goes away" ||
+	bad "pactl subscribe was not started again"
+n=$(runs)
+echo "Mute: no" > "$T/pa-mute"
+echo "Event 'change' on sink #1" >> "$T/pa-events"
+sleep 0.8
+[ "$(runs)" -gt "$n" ] && ok "volume changes are followed after that" || bad "no refresh after the restart"
 
 # pdwm restarts: the bar connects again
 kill "$FAKE"

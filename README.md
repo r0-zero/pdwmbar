@@ -12,7 +12,8 @@ never holds the others back, and there is no 50 character limit any more.
 
 ## Build
 
-Arch packages: `gtk4 json-glib libx11 libxext` (and `base-devel`).
+Arch packages: `gtk4 json-glib libx11 libxext` (and `base-devel`); `libpulse` (for `pactl`) lets
+the volume block follow volume changes.
 
 ```sh
 make
@@ -49,6 +50,14 @@ and is read again when it changes. A block runs every `interval` seconds and whe
 `pkill -RTMIN+<signal> pdwmbar` arrives. pdwm sets `STATUSBAR=pdwmbar` for the programs it starts,
 so scripts that run `pkill -RTMIN+N "${STATUSBAR:-dwmblocks}"` work unchanged.
 
+The volume block follows the sound server by itself: pdwmbar listens to PulseAudio events
+(`pactl subscribe`, which pipewire-pulse answers too) and runs every block with `audio = true;` again
+when the default output's volume or mute changes, or another output becomes the default. So
+pavucontrol, headphones, a program's own volume keys and old `keys` files that still signal
+dwmblocks all show at once. A change of sink that is only "idle" or "running" does not run it.
+`pOS-volume` gets `audio = true;` when it sets nothing; `audio = false;` turns it off for one block,
+`audio-watch=false` in pdwmbar.conf for all of them. This needs `pactl` (the `libpulse` package).
+
 A block may set `critical = N;`: an output like `15%` at or below N turns red. `pOS-battery` gets
 20 when it sets nothing.
 
@@ -83,6 +92,7 @@ tray=true
 profiles=true
 empty-tags=false
 settings-command=physettings-gtk
+audio-watch=true
 ```
 
 The look is CSS. Put your own rules in `~/.config/phyos/pdwmbar/style.css`; they are read again

@@ -37,6 +37,8 @@ int main(void)
 	char dir[] = "/tmp/test_blockcfg.XXXXXX", sub[600], cfg[600];
 	BlockList l;
 
+	/* the PC running the tests may have phyOS's own block files */
+	setenv("PHYOS_DWMBLOCKS_SYSTEM_DIR", "/nonexistent/system", 1);
 	if (!mkdtemp(dir)) return 1;
 	snprintf(sub, sizeof sub, "%s/statusbar", dir);
 	mkdir(sub, 0755);
@@ -99,6 +101,34 @@ int main(void)
 		CHECK(l.v[4].audio == 0);
 	}
 	blockcfg_free(&l);
+
+	/* an include missing from the user's folder comes from the shipped files;
+	 * a user file with the same name wins */
+	{
+		char sys[] = "/tmp/test_blockcfg_sys.XXXXXX", ssub[600];
+
+		if (!mkdtemp(sys)) return 1;
+		snprintf(ssub, sizeof ssub, "%s/statusbar", sys);
+		mkdir(ssub, 0755);
+		put(ssub, "pOS-gpu.cfg", "{ cmd = \"pOS-gpu\"; interval = 5; signal = 12; }");
+		put(ssub, "pOS-clock.cfg", "{ cmd = \"shipped-clock\"; interval = 60; signal = 1; }");
+		setenv("PHYOS_DWMBLOCKS_SYSTEM_DIR", sys, 1);
+		put(sub, "pOS-clock.cfg", "{ cmd = \"pOS-clock\"; interval = 60; signal = 1; }");
+		put(dir, "dwmblocks.cfg",
+		    "blocks = ( @include \"statusbar/pOS-clock.cfg\", @include \"statusbar/pOS-gpu.cfg\","
+		    " @include \"statusbar/nowhere.cfg\" );");
+		CHECK(blockcfg_load(&l, cfg) == 0);
+		CHECK(l.n == 2);
+		if (l.n == 2) {
+			CHECK(!strcmp(l.v[0].cmd, "pOS-clock"));
+			CHECK(!strcmp(l.v[1].name, "pOS-gpu") && l.v[1].signal == 12);
+		}
+		CHECK(l.error && strstr(l.error, "nowhere.cfg"));
+		blockcfg_free(&l);
+		setenv("PHYOS_DWMBLOCKS_SYSTEM_DIR", "/nonexistent/system", 1);
+		snprintf(ssub, sizeof ssub, "rm -rf '%s'", sys);
+		if (system(ssub) != 0) fails++;
+	}
 
 	/* broken files */
 	put(dir, "dwmblocks.cfg", "blocks = ( { cmd = \"x\"; ");

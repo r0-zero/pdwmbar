@@ -8,8 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #define MAX_DEPTH 4
+#define SYSTEM_DIR "/usr/share/phyos/dwmblocks" /* block files phyOS ships */
 
 typedef struct {
 	const char *p;
@@ -294,9 +296,26 @@ static int parse_include(Lexer *lx)
 	if (file[0] == '/') {
 		path = xstrdup(file);
 	} else {
+		const char *sys = getenv("PHYOS_DWMBLOCKS_SYSTEM_DIR");
+
 		n = strlen(lx->dir) + strlen(file) + 2;
 		if (!(path = malloc(n))) abort();
 		snprintf(path, n, "%s/%s", lx->dir, file);
+		/* not in the user's folder: use the file phyOS ships, if there is one */
+		if (access(path, F_OK) != 0) {
+			char *alt;
+
+			if (!sys || !*sys) sys = SYSTEM_DIR;
+			n = strlen(sys) + strlen(file) + 2;
+			if (!(alt = malloc(n))) abort();
+			snprintf(alt, n, "%s/%s", sys, file);
+			if (access(alt, F_OK) == 0) {
+				free(path);
+				path = alt;
+			} else {
+				free(alt);
+			}
+		}
 	}
 	name = include_name(file);
 	r = parse_file_blocks(lx->out, path, name, lx->depth + 1);

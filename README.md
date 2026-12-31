@@ -46,7 +46,9 @@ subscribes to the `monitor`, `focus`, `title`, `manage` and `unmanage` events an
 ## Status blocks
 
 The list is `~/.config/phyos/dwmblocks/dwmblocks.cfg` (`@include "statusbar/<name>.cfg"` lines)
-and is read again when it changes. A block runs every `interval` seconds and when
+and is read again when it changes. A block file that is not in that `statusbar` folder is read from
+the ones phyOS ships in `/usr/share/phyos/dwmblocks/statusbar`; a file of your own with the same
+name wins. A block runs every `interval` seconds and when
 `pkill -RTMIN+<signal> pdwmbar` arrives. pdwm sets `STATUSBAR=pdwmbar` for the programs it starts,
 so scripts that run `pkill -RTMIN+N "${STATUSBAR:-dwmblocks}"` work unchanged.
 

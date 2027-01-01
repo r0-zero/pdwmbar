@@ -26,6 +26,7 @@ struct Block {
 	char *text;
 	gboolean critical;
 	GSubprocess *proc; /* the refresh that is running */
+	pid_t pid; /* its sh, kept here: proc forgets it when sh ends */
 	gboolean again; /* refresh once more when it ends */
 	guint kill_id;
 };
@@ -39,11 +40,9 @@ static guint reload_id;
 
 /* the whole session of the run (see child_setup): killing only sh would leave
  * a hung curl holding the pipe, and the block would never run again */
-static void kill_run(GSubprocess *proc)
+static void kill_run(Block *b)
 {
-	const char *pid = g_subprocess_get_identifier(proc);
-
-	if (pid) kill(-atoi(pid), SIGKILL);
+	if (b->pid > 0) kill(-b->pid, SIGKILL);
 }
 
 static void block_free(gpointer p)
@@ -52,7 +51,7 @@ static void block_free(gpointer p)
 
 	if (b->kill_id) g_source_remove(b->kill_id);
 	if (b->proc) {
-		kill_run(b->proc);
+		kill_run(b);
 		g_object_unref(b->proc);
 	}
 	free(b->def.name);
@@ -157,7 +156,7 @@ static gboolean kill_hung(gpointer p)
 	Block *b = p;
 
 	b->kill_id = 0;
-	if (b->proc) kill_run(b->proc);
+	if (b->proc) kill_run(b);
 	return G_SOURCE_REMOVE;
 }
 
@@ -191,6 +190,7 @@ static void refresh_done(GObject *src, GAsyncResult *res, gpointer p)
 static void block_refresh(Block *b)
 {
 	GError *err = NULL;
+	const char *pid;
 
 	if (b->proc) {
 		b->again = TRUE;
@@ -201,6 +201,8 @@ static void block_refresh(Block *b)
 		g_error_free(err);
 		return;
 	}
+	pid = g_subprocess_get_identifier(b->proc);
+	b->pid = pid ? atoi(pid) : 0;
 	g_object_ref(b->proc); /* one ref for the async call */
 	b->kill_id = g_timeout_add_seconds(RUN_TIMEOUT, kill_hung, b);
 	g_subprocess_communicate_utf8_async(b->proc, NULL, NULL, refresh_done, b);

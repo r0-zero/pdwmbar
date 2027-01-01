@@ -13,7 +13,6 @@ static GSocketConnection *subconn;
 static GDataInputStream *subin;
 static GCancellable *subcancel;
 static guint retry_id;
-static gboolean synced_monitors, synced_clients;
 
 static char *socket_path(void)
 {
@@ -269,7 +268,6 @@ static void got_monitors(JsonObject *o, gpointer p)
 	if ((a = get_arr(o, "monitors")))
 		for (i = 0; i < json_array_get_length(a); i++)
 			store_mon(json_array_get_object_element(a, i));
-	synced_monitors = TRUE;
 	pdwmbar_pdwm_changed();
 }
 
@@ -284,7 +282,6 @@ static void got_clients(JsonObject *o, gpointer p)
 	if ((a = get_arr(o, "clients")))
 		for (i = 0; i < json_array_get_length(a); i++)
 			store_client(json_array_get_object_element(a, i));
-	synced_clients = TRUE;
 	pdwmbar_pdwm_changed();
 }
 
@@ -392,7 +389,6 @@ static void sub_reconnect_later(void)
 		g_clear_object(&subconn);
 	}
 	st.connected = FALSE;
-	synced_monitors = synced_clients = FALSE;
 	if (was) pdwmbar_pdwm_changed();
 	if (!retry_id) retry_id = g_timeout_add_seconds(1, sub_retry, NULL);
 }

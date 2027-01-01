@@ -52,15 +52,17 @@ static gboolean box_mapped;
 static gulong xevent_id, layout_id;
 static GdkFrameClock *fclock;
 
-static int ignore_xerror(Display *d, XErrorEvent *e)
+/* an icon's window can be gone before its events are read here, and GTK exits
+ * on an X error nobody expects: every call on an icon runs between these */
+static void trap_push(void)
 {
-	(void)d;
-	(void)e;
-	return 0;
+	gdk_x11_display_error_trap_push(gdk_display_get_default());
 }
 
-static guint visible_count(void);
-static void place(void);
+static void trap_pop(void)
+{
+	gdk_x11_display_error_trap_pop_ignored(gdk_display_get_default());
+}
 
 static guint visible_count(void)
 {
@@ -106,6 +108,7 @@ static void place(void)
 		return;
 	}
 	scale = gtk_widget_get_scale_factor(holder);
+	trap_push();
 	{
 		int g[4] = { (int)r.origin.x * scale, (int)(r.origin.y + (r.size.height - size) / 2) * scale,
 			     MAX((int)r.size.width * scale, 1), size * scale };
@@ -141,6 +144,7 @@ static void place(void)
 		box_mapped = TRUE;
 		XMapRaised(dpy, box);
 	}
+	trap_pop();
 	XFlush(dpy);
 }
 
@@ -219,25 +223,17 @@ static void send_xembed(Window w, long msg, long detail, long d1, long d2)
 
 static void dock(Window w)
 {
-	int (*old)(Display *, XErrorEvent *);
 	XWindowAttributes wa;
 	Icon ic = { .win = w, .mapped = TRUE };
 
 	if (find(w, NULL)) return;
-	old = XSetErrorHandler(ignore_xerror);
-	if (!XGetWindowAttributes(dpy, w, &wa)) {
-		XSync(dpy, False);
-		XSetErrorHandler(old);
-		return;
-	}
+	if (!XGetWindowAttributes(dpy, w, &wa)) return;
 	XSelectInput(dpy, w, StructureNotifyMask | PropertyChangeMask);
 	XAddToSaveSet(dpy, w); /* give it back to the root if pdwmbar dies */
 	XReparentWindow(dpy, w, box, 0, 0);
 	ic.mapped = (info_flags(w) & XEMBED_MAPPED) != 0;
 	g_array_append_val(icons, ic);
 	send_xembed(w, XEMBED_EMBEDDED_NOTIFY, 0, (long)box, 0);
-	XSync(dpy, False);
-	XSetErrorHandler(old);
 	place();
 }
 
@@ -250,12 +246,9 @@ static void undock(Window w)
 	place();
 }
 
-static gboolean on_xevent(GdkX11Display *d, gpointer xev, gpointer p)
+static gboolean handle_xevent(XEvent *e)
 {
-	XEvent *e = xev;
 	Icon *ic;
-	(void)d;
-	(void)p;
 
 	switch (e->type) {
 	case ClientMessage:
@@ -323,6 +316,18 @@ static gboolean on_xevent(GdkX11Display *d, gpointer xev, gpointer p)
 		break;
 	}
 	return FALSE;
+}
+
+static gboolean on_xevent(GdkX11Display *d, gpointer xev, gpointer p)
+{
+	gboolean done;
+	(void)d;
+	(void)p;
+
+	trap_push();
+	done = handle_xevent(xev);
+	trap_pop();
+	return done;
 }
 
 static void acquire(void)
@@ -409,6 +414,7 @@ void xembed_stop(void)
 	guint i;
 
 	if (!box) return;
+	trap_push();
 	for (i = 0; i < icons->len; i++) {
 		Window w = g_array_index(icons, Icon, i).win;
 
@@ -416,6 +422,7 @@ void xembed_stop(void)
 		XReparentWindow(dpy, w, DefaultRootWindow(dpy), 0, 0);
 		XRemoveFromSaveSet(dpy, w);
 	}
+	trap_pop();
 	g_array_unref(icons);
 	icons = NULL;
 	g_signal_handler_disconnect(gdk_display_get_default(), xevent_id);

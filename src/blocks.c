@@ -37,13 +37,22 @@ static int sigpipe[2] = { -1, -1 };
 static GFileMonitor *mon_cfg, *mon_dir;
 static guint reload_id;
 
+/* the whole session of the run (see child_setup): killing only sh would leave
+ * a hung curl holding the pipe, and the block would never run again */
+static void kill_run(GSubprocess *proc)
+{
+	const char *pid = g_subprocess_get_identifier(proc);
+
+	if (pid) kill(-atoi(pid), SIGKILL);
+}
+
 static void block_free(gpointer p)
 {
 	Block *b = p;
 
 	if (b->kill_id) g_source_remove(b->kill_id);
 	if (b->proc) {
-		g_subprocess_force_exit(b->proc);
+		kill_run(b->proc);
 		g_object_unref(b->proc);
 	}
 	free(b->def.name);
@@ -99,8 +108,10 @@ static void child_setup(gpointer p)
 static GSubprocess *spawn_block(Block *b, int button, GError **err)
 {
 	GSubprocessLauncher *l = g_subprocess_launcher_new(
-		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE |
-		G_SUBPROCESS_FLAGS_STDIN_INHERIT);
+		/* nobody reads a click's output; on a pipe, a program it starts would
+		 * die of SIGPIPE at its first line once the click is done */
+		(button ? G_SUBPROCESS_FLAGS_STDOUT_SILENCE : G_SUBPROCESS_FLAGS_STDOUT_PIPE) |
+		G_SUBPROCESS_FLAGS_STDERR_SILENCE | G_SUBPROCESS_FLAGS_STDIN_INHERIT);
 	GSubprocess *p;
 
 	if (button) {
@@ -146,7 +157,7 @@ static gboolean kill_hung(gpointer p)
 	Block *b = p;
 
 	b->kill_id = 0;
-	if (b->proc) g_subprocess_force_exit(b->proc);
+	if (b->proc) kill_run(b->proc);
 	return G_SOURCE_REMOVE;
 }
 

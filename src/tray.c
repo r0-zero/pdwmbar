@@ -781,7 +781,7 @@ static gboolean menu_fit(gpointer p)
 	GtkWidget *po = p;
 	int nat = 0;
 
-	if (gtk_widget_get_mapped(po)) {
+	if (gtk_widget_get_mapped(po) && gtk_widget_get_width(po) > 0) {
 		gtk_widget_measure(po, GTK_ORIENTATION_VERTICAL, gtk_widget_get_width(po), NULL, &nat,
 				   NULL, NULL);
 		if (nat > gtk_widget_get_height(po)) {

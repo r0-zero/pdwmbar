@@ -238,6 +238,12 @@ printf 'blocks = ( @include "statusbar/pOS-clock.cfg", { cmd = "pOS-mark"; inter
 sleep 1.5
 [ -e "$T/mark-ran" ] && ok "a new block runs after dwmblocks.cfg changes" || bad "config not reloaded"
 
+# a run that is dropped takes its children along, not only its sh
+printf 'blocks = ( { cmd = "sleep 86399; true"; interval = 0; signal = 0; } );\n' \
+	> "$T/config/phyos/dwmblocks/dwmblocks.cfg"
+sleep 1
+pgrep -fx 'sleep 86399' >/dev/null && ok "a slow block runs" || bad "the slow block did not run"
+
 # the volume block follows the sound server without a signal or a click
 printf '{ cmd = "pOS-volume"; interval = 0; signal = 10; }\n' > "$T/config/phyos/dwmblocks/statusbar/pOS-volume.cfg"
 printf 'blocks = ( @include "statusbar/pOS-clock.cfg", @include "statusbar/pOS-volume.cfg" );\n' \
@@ -245,6 +251,8 @@ printf 'blocks = ( @include "statusbar/pOS-clock.cfg", @include "statusbar/pOS-v
 sleep 1.5
 runs() { wc -l < "$T/volume-runs" 2>/dev/null || echo 0; }
 [ "$(runs)" -ge 1 ] && ok "the volume block runs" || bad "the volume block did not run"
+pgrep -fx 'sleep 86399' >/dev/null && bad "a dropped block left its child running" ||
+	ok "a dropped block leaves no child running"
 [ -s "$T/pa-subscribes" ] && ok "pdwmbar listens to sound server events" || bad "no pactl subscribe"
 n=$(runs)
 echo "Volume: front-left: 45875 /  70% / -9.29 dB" > "$T/pa-volume"
@@ -320,7 +328,16 @@ if [ -n "$XICON" ]; then
 	grep -q '^parent' "$T/xicon.log" && ok "old type tray icon docks" || bad "old type icon did not dock"
 	[ "$n" -lt 50 ] && ok "an icon that fights its size is left alone ($n resizes)" ||
 		bad "endless resize exchange with a tray icon ($n resizes in 3s)"
-	kill -0 "$BAR" 2>/dev/null && ok "pdwmbar still running" || bad "pdwmbar died"
+	# an icon that dies: its window is gone before the bar reads its events
+	for i in 1 2 3 4 5; do
+		kill -9 "$XI" 2>/dev/null
+		sleep 0.2
+		"$XICON" > /dev/null 2>&1 &
+		XI=$!
+		sleep 0.3
+	done
+	kill -0 "$BAR" 2>/dev/null && ok "pdwmbar survives tray icons that die" ||
+		bad "a tray icon that died took pdwmbar with it"
 fi
 
 if [ -n "$SNAP" ]; then
@@ -328,9 +345,11 @@ if [ -n "$SNAP" ]; then
 	[ -s "$SNAP" ] && ok "snapshot written to $SNAP" || bad "no snapshot"
 fi
 
-if grep -E 'CRITICAL|WARNING' "$T/bar.log" >/dev/null; then
+# GTK 4.24 prints the frame timings line by itself on a screen without vsync
+warnings=$(grep -E 'CRITICAL|WARNING' "$T/bar.log" | grep -v gdk_frame_timings_submitted)
+if [ -n "$warnings" ]; then
 	bad "GTK warnings:"
-	grep -E 'CRITICAL|WARNING' "$T/bar.log" | head -10
+	echo "$warnings" | head -10
 else
 	ok "no GTK warnings"
 fi

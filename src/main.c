@@ -160,12 +160,10 @@ static void monitors_changed(GListModel *l, guint pos, guint removed, guint adde
 
 static gboolean pdwm_update(gpointer p)
 {
-	guint i;
 	(void)p;
 
 	pdwm_idle = 0;
-	match_monitors();
-	for (i = 0; i < bars->len; i++) bar_update_pdwm(g_ptr_array_index(bars, i));
+	match_monitors(); /* draws every bar too */
 	return G_SOURCE_REMOVE;
 }
 
@@ -241,7 +239,12 @@ static void activate(GApplication *a, gpointer p)
 		return;
 	}
 	g_application_hold(a);
+#if GTK_CHECK_VERSION(4, 20, 0)
+	g_object_set(gtk_settings_get_default(), "gtk-interface-color-scheme",
+		     GTK_INTERFACE_COLOR_SCHEME_DARK, NULL);
+#else
 	g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", TRUE, NULL);
+#endif
 	conf_load(&conf);
 	load_css();
 	ipc_start();
